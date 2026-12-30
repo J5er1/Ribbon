@@ -734,17 +734,21 @@ Still to see, with two iPhones in one room and the same chapter open on both:
 - Read for more than an hour with both open, then mark a verse: it still
   arrives.
 
-## 13. The new look, and what passes between people — not yet applied
+## 13. The new look, and what passes between people — the database on since 30 December
 
-By hand, in this order:
+By hand:
 
 1. *Done 30 December 2026:* the five welcome photographs are in the
    `build-photos` bucket, `BUILD_PHOTOS_KEY` is a secret in Xcode Cloud, and
    the temporary upload policy is dropped. Left, if CI's pictures should show
    the photographs too: the same key in GitHub's Actions secrets.
-2. Apply `supabase/migrations/20261230210000_ribbon_what_passes_between.sql`.
-   Until it is, a signed-in phone draws none of the controls that need it.
-3. Deploy `supabase/functions/push`, which says the five new things.
+2. *Done 30 December 2026:* the owner ran
+   `20261230210000_ribbon_what_passes_between.sql` and section 14's migration
+   together in the dashboard's SQL editor, so neither is in the project's
+   migration history.
+3. *Done 30 December 2026:* `supabase/functions/push` is deployed (version 2,
+   verify_jwt off as before). It has not yet been seen to send one of the new
+   notifications.
 
 Seen on a real phone, in a room of two:
 
@@ -767,15 +771,12 @@ Seen on a real phone, in a room of two:
 - Save a finished book's picture to Photos.
 - Update from the App Store build: shown round once, everything still there.
 
-## 14. Who a link lets in — not yet applied
+## 14. Who a link lets in — the database on since 30 December
 
-By hand, in this order, and all of it before the build goes out:
+By hand:
 
-1. The migration in section 13 first, then
-   `supabase/migrations/20261230230000_ribbon_who_a_link_lets_in.sql`. Until
-   it is applied, couples' links work as they did, and a new group's link
-   does not leave the phone.
-2. Deploy `supabase/functions/push`: the same deploy as section 13's.
+1. *Done 30 December 2026:* its migration, with section 13's.
+2. *Done 30 December 2026:* the push function, the same deploy as section 13's.
 3. Deploy the web page. It works against either database.
 
 `supabase/tests/run.sh` tries every migration and these rules on a throwaway
