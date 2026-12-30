@@ -88,6 +88,15 @@ struct RibbonApp: App {
 
     var body: some Scene {
         WindowGroup {
+#if DEBUG
+            if let scene = SampleScene.asked { SampleStage(scene: scene) } else { app }
+#else
+            app
+#endif
+        }
+    }
+
+    private var app: some View {
             ZStack {
                 if let model {
                     RootView()
@@ -95,8 +104,10 @@ struct RibbonApp: App {
                         // Under what's new the room is already built, so
                         // leaving is one movement; but it is not there
                         // for a screen reader until it is.
-                        .accessibilityHidden(model.whatsNew != nil)
+                        .accessibilityHidden(model.whatsNew != nil || model.showingRound)
                     WhatsNewCover()
+                        .environment(model)
+                    RoundCover()
                         .environment(model)
                 } else {
                     // The unlit ground while state loads from disk —
@@ -206,7 +217,6 @@ struct RibbonApp: App {
                     break
                 }
             }
-        }
     }
 }
 

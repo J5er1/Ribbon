@@ -2,13 +2,20 @@ name: ios
 
 # The iOS app, compiled on every push and pull request — the loop that
 # TestFlight (main only) and Xcode Cloud (whose logs live in App Store
-# Connect) do not close for a change made anywhere but a Mac. No signing,
-# no archive, no simulator boot: one build for the simulator, and the log
-# kept as an artifact so a failure can be read in full.
+# Connect) do not close for a change made anywhere but a Mac. No signing
+# and no archive: one build for the simulator, the log kept as an artifact so
+# a failure can be read in full, and then a picture of every screen the app
+# knows how to pose (App/SampleRoom.swift), kept the same way.
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A newer push to the same branch makes the older build's answer moot.
+concurrency:
+  group: ios-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -35,6 +42,8 @@ jobs:
             -project ios/Ribbon.xcodeproj \
             -scheme Ribbon \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
             -skipMacroValidation \
             -skipPackagePluginValidation \
             CODE_SIGNING_ALLOWED=NO \
@@ -48,4 +57,35 @@ jobs:
         with:
           name: xcodebuild-log
           path: build.log
+          retention-days: 7
+
+      - name: Photograph every screen
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 15
+        run: |
+          set -e
+          mkdir -p screens
+          device=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          every=[d for r,ds in json.load(sys.stdin)['devices'].items() if 'iOS-26' in r for d in ds if d['name'].startswith('iPhone')]
+          best=[d for d in every if d['name'].endswith(' Pro')] or every
+          print(best[-1]['udid'])")
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b > /dev/null
+          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/Ribbon.app
+          for scene in $(sed -n '/enum SampleScene/,/static var/p' ios/Ribbon/App/SampleRoom.swift | grep '^ *case' | sed 's/case//; s/,//g'); do
+            SIMCTL_CHILD_RIBBON_SCENE=$scene xcrun simctl launch --terminate-running-process "$device" bible.ribbon.app > /dev/null || echo "::warning::$scene did not launch"
+            sleep 4
+            xcrun simctl io "$device" screenshot --type=jpeg "screens/$scene.jpg" > /dev/null 2>&1
+          done
+          ls ~/Library/Logs/DiagnosticReports/Ribbon* 2>/dev/null && cp ~/Library/Logs/DiagnosticReports/Ribbon* screens/ || true
+
+      - name: Keep the pictures
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: screens
+          if-no-files-found: ignore
           retention-days: 7

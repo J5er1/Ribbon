@@ -47,16 +47,10 @@ struct InviteSheet: View {
 
                 if let invite {
                     ShareLink(item: invite.url()) {
-                        Text(Copy.sendTheInvite)
-                            .font(RibbonType.uiMedium(17))
-                            .foregroundStyle(Palette.ground)
-                            .padding(.horizontal, 28)
-                            .padding(.vertical, 13)
-                            .background(Palette.chartreuse, in: Capsule())
-                            .contentShape(Capsule())
+                        PlateWords(title: Copy.sendTheInvite)
                     }
-                    // The same give as every other control in the room.
-                    .buttonStyle(.pressable)
+                    .plated()
+                    .padding(.horizontal, PageInk.margin)
                     // Opening the share sheet is the moment the link leaves
                     // the phone (A37): from here on the room may say the
                     // invite is out.

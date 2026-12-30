@@ -149,6 +149,9 @@ extension Copy {
     static let howToUse = "How to use Ribbon"
     static let downloadsTitle = "Bibles on this phone"
     static let yourRibbonLede = "It keeps your place, and it's how others know you."
+    static let versionOf = "Version"
+    static func pageDetail(_ face: String, _ version: String) -> String { "\(face), \(version)" }
+    static let whatsNewRow = "What's new"
     static let yourColourIn = "Your colour"
     static func takenBy(_ name: String) -> String { "\(name) has this one" }
 

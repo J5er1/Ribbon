@@ -36,6 +36,8 @@ private enum MenuRoute: Hashable {
     case whatsNew
     case joinWithInvite
     case join(UUID)
+    /// This group, from Settings (I48).
+    case room
 }
 
 /// A room whose invite is being handed out.
@@ -68,30 +70,12 @@ struct MenuScreen: View {
             Group {
                 switch entry {
                 case .rooms:
-                    if let room = model.currentRoom {
-                        RoomMenuScreen(
-                            room: room,
-                            onClose: { dismiss() },
-                            onInvite: { closeAfterInviting = false; inviting = InviteTarget(room: room) },
-                            onNotifications: { path.append(MenuRoute.notifications) },
-                            onPlan: { path.append(MenuRoute.plan) },
-                            onSwitch: { roomID in
-                                onSwitch(roomID)
-                                model.switchRoom(to: roomID)
-                                dismiss()
-                            },
-                            onStartARoom: { showNewRoom = true },
-                            onJoinWithInvite: { path.append(MenuRoute.joinWithInvite) },
-                            onFindARoom: { path.append(FindRoute.find) },
-                            onPerson: { face in path.append(FindRoute.person(face)) },
-                            onKeep: { closed in keep(closed) })
-                    } else {
-                        GrainBackground()
-                    }
+                    roomPage { dismiss() }
                 case .you:
-                    YouScreen(
+                    SettingsScreen(
                         onClose: { dismiss() },
                         onText: { path.append(MenuRoute.text) },
+                        onRoom: { path.append(MenuRoute.room) },
                         onDownloads: { path.append(MenuRoute.downloads) },
                         onNotifications: { path.append(MenuRoute.notifications) },
                         onWhatsNew: { path.append(MenuRoute.whatsNew) },
@@ -155,6 +139,32 @@ struct MenuScreen: View {
         }
     }
 
+    /// The room, at the root or pushed from Settings; `onClose` is the way
+    /// back from whichever it is.
+    @ViewBuilder
+    private func roomPage(onClose: @escaping () -> Void) -> some View {
+        if let room = model.currentRoom {
+            RoomMenuScreen(
+                room: room,
+                onClose: onClose,
+                onInvite: { closeAfterInviting = false; inviting = InviteTarget(room: room) },
+                onNotifications: { path.append(MenuRoute.notifications) },
+                onPlan: { path.append(MenuRoute.plan) },
+                onSwitch: { roomID in
+                    onSwitch(roomID)
+                    model.switchRoom(to: roomID)
+                    dismiss()
+                },
+                onStartARoom: { showNewRoom = true },
+                onJoinWithInvite: { path.append(MenuRoute.joinWithInvite) },
+                onFindARoom: { path.append(FindRoute.find) },
+                onPerson: { face in path.append(FindRoute.person(face)) },
+                onKeep: { closed in keep(closed) })
+        } else {
+            GrainBackground()
+        }
+    }
+
     private func keep(_ room: Room) {
         if let url = model.shelfFile(for: room) { keeping = KeptShelf(url: url) }
     }
@@ -186,6 +196,8 @@ struct MenuScreen: View {
     @ViewBuilder
     private func destination(_ route: MenuRoute) -> some View {
         switch route {
+        case .room:
+            roomPage { if !path.isEmpty { path.removeLast() } }
         case .text:
             TextSettingsScreen()
         case .notifications:
@@ -376,32 +388,6 @@ private struct FootButton: View {
                 .frame(height: 44)
                 .background(Pressed(shape: Capsule()))
                 .contentShape(Capsule())
-        }
-        .buttonStyle(.pressable)
-    }
-}
-
-/// Deleting your account (I47): the owner asked for *"a dim red button with
-/// a icon"*. Red, but dim — the one red on the page, and never loud; the
-/// question it asks is still asked before anything happens (§6.8).
-private struct DeleteAccountButton: View {
-    var action: () -> Void
-    private static let red = Color(hex: "C4574B")
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: "trash")
-                    .font(.system(size: 14, weight: .medium))
-                SmallCaps(Copy.deleteAccount, size: 13, color: Self.red.opacity(0.9))
-            }
-            .foregroundStyle(Self.red.opacity(0.9))
-            .shadow(color: .black.opacity(0.6), radius: 0, y: -1)
-            .padding(.horizontal, 18)
-            .frame(height: 44)
-            .background(Capsule().fill(Self.red.opacity(0.11)))
-            .overlay(Capsule().strokeBorder(Self.red.opacity(0.35), lineWidth: 1))
-            .contentShape(Capsule())
         }
         .buttonStyle(.pressable)
     }
@@ -701,304 +687,6 @@ private struct RoomControls: View {
     }
 }
 
-// MARK: - You (S18)
-
-/// You, set as the front of a Bible (A67), and since I47 as a page of its
-/// own in the redesign's glass. Your ribbons hang from the top of the
-/// screen, one for each room, as a Bible's hang from its binding; under
-/// them a title page, your name and face; your shelf; and the colophon —
-/// how your pages are set, said as sentences, each setting a word in them
-/// to tap. The account, and the small print, after it. The way out is at
-/// the foot, on the glass, where the thumb is.
-private struct YouScreen: View {
-    @Environment(AppModel.self) private var model
-    var onClose: () -> Void
-    var onText: () -> Void
-    var onDownloads: () -> Void
-    var onNotifications: () -> Void
-    var onWhatsNew: () -> Void
-    var onBeingFound: () -> Void
-    @State private var deleting: ConfirmState?
-    @State private var choosingNameColour = false
-
-    var body: some View {
-        GeometryReader { _ in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    // Your rooms' ribbons hang over your rooms now, on the
-                    // rooms page (I47); this page begins with you.
-                    YouIdentity()
-                        .padding(.horizontal, RibbonShape.textInset)
-                        .padding(.top, 40)
-
-
-                    YourColophon(
-                        version: buildNumber,
-                        onText: onText, onDownloads: onDownloads,
-                        onNotifications: onNotifications, onBeingFound: onBeingFound,
-                        onWhatsNew: onWhatsNew,
-                        onName: { choosingNameColour = true })
-                        .padding(.horizontal, RibbonShape.textInset)
-                        .padding(.top, 44)
-
-                    AccountSection()
-                        .padding(.top, 40)
-
-                    if model.remote != nil {
-                        DeleteAccountButton {
-                            // §6.8: the "leave your notes behind?" question,
-                            // asked once, at deletion. Neither answer is the
-                            // quiet one.
-                            deleting = ConfirmState(question: Copy.leaveNotesQuestion, choices: [
-                                ConfirmChoice(Copy.deleteAndLeaveThem, destructive: true) {
-                                    onClose()
-                                    model.deleteAccount(keepNotesBehind: true)
-                                },
-                                ConfirmChoice(Copy.deleteAndTakeThemBack, destructive: true) {
-                                    onClose()
-                                    model.deleteAccount(keepNotesBehind: false)
-                                },
-                            ])
-                        }
-                        .padding(.horizontal, RibbonShape.textInset)
-                        .padding(.top, 16)
-                    }
-
-                    Colophon()
-                        .padding(.top, 36)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, RibbonShape.screenMargin)
-                .padding(.bottom, 40)
-                .readableColumn()
-            }
-            .scrollEdgeEffectStyle(.soft, for: .top)
-            .scrollIndicators(.hidden)
-            .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom, spacing: 0) { foot }
-        }
-        .environment(\.tileFinish, .glass)
-        .room()
-        .toolbar(.hidden, for: .navigationBar)
-        .confirm($deleting, dismissTitle: Copy.neverMind)
-        .sheet(isPresented: $choosingNameColour) { NameColourSheet() }
-    }
-
-    /// The foot: the version this phone has, and the way out.
-    private var foot: some View {
-        HStack {
-            SmallCaps(appVersion, size: 11, color: Color(hex: "C9B48E").opacity(0.7))
-                .shadow(color: .black.opacity(0.7), radius: 0, y: -1)
-            Spacer()
-            FootButton(title: Copy.close, action: onClose)
-                .keyboardShortcut(.cancelAction)
-        }
-        .padding(.leading, RibbonShape.screenMargin + RibbonShape.textInset)
-        .padding(.trailing, RibbonShape.screenMargin)
-        .padding(.top, 20)
-        .padding(.bottom, 6)
-        .background(alignment: .top) { LeatherPlate() }
-    }
-
-    /// The version and its build. Every build of a version says the same
-    /// version, and which build a phone has is the first thing a test on
-    /// two phones needs to know.
-    private var appVersion: String { Copy.versionLine(buildNumber) }
-
-    private var buildNumber: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? ""
-        let build = info?["CFBundleVersion"] as? String ?? ""
-        return build.isEmpty ? version : "\(version) (\(build))"
-    }
-}
-
-/// The colophon (I47): how your pages are set, as a book's last page says
-/// how it was made — but yours to change. Each setting is a word in the
-/// sentence, underlined in the accent, and tapping it opens where it is
-/// set.
-private struct YourColophon: View {
-    @Environment(AppModel.self) private var model
-    var version: String
-    var onText: () -> Void
-    var onDownloads: () -> Void
-    var onNotifications: () -> Void
-    var onBeingFound: () -> Void
-    var onWhatsNew: () -> Void
-    var onName: () -> Void
-
-    var body: some View {
-        let words = model.words(room: model.currentRoom)
-        let version = TranslationRegistry.translation(for: words)?.fullName ?? words.displayName
-        let size = Int(model.settings.scriptureSize.rounded())
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                SatinRibbon()
-                    .frame(width: 8, height: 14)
-                SmallCaps(Copy.colophon, size: 12)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            // What a colophon is, for anybody who has not met one.
-            Text(Copy.colophonLede)
-                .font(RibbonType.ui(14))
-                .foregroundStyle(Palette.text.opacity(0.62))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 4)
-            sentence(Copy.colophonPages(face: model.settings.face.name, size: size, version: version))
-            sentence(Copy.colophonKept)
-            sentence(Copy.colophonTold)
-            if model.discoveryAvailable {
-                sentence(Copy.colophonFound(model.beingFound.findable))
-            }
-            sentence(Copy.colophonName(nameColourWords))
-            sentence(Copy.colophonNew(self.version))
-        }
-        .environment(\.openURL, OpenURLAction { url in
-            switch url.host() {
-            case "text": onText()
-            case "downloads": onDownloads()
-            case "notifications": onNotifications()
-            case "found": onBeingFound()
-            case "new": onWhatsNew()
-            case "name": onName()
-            default: return .discarded
-            }
-            return .handled
-        })
-    }
-
-    /// Your name's colour, as the sentence says it: ivory, until there is
-    /// a picture to take one from.
-    private var nameColourWords: String {
-        switch model.nameColour {
-        case .picture: model.nameTint == nil ? Copy.ivory : Copy.yourPicturesColour
-        case .ivory: Copy.ivory
-        case .ink(let ink): ink.displayName
-        }
-    }
-
-    /// A sentence of the colophon, its links underlined in the accent.
-    private func sentence(_ markdown: String) -> some View {
-        var text = (try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)
-        for run in text.runs where run.link != nil {
-            text[run.range].underlineStyle = Text.LineStyle(pattern: .solid, color: Palette.chartreuse.opacity(0.6))
-            text[run.range].foregroundColor = Palette.text
-        }
-        return Text(text)
-            .font(RibbonType.scripture(17))
-            .foregroundStyle(Palette.text.opacity(0.8))
-            .lineSpacing(5)
-            .tint(Palette.text)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// Your name's colour (I47): the room's greeting took it from your
-/// picture, and the owner asked for *"customizing the color of your name"*.
-/// The choices hang as the inks do (`InkPickerSheet`): ribbons from two
-/// rules, the one that is yours pulled further down — your picture's own
-/// colour and the page's ivory first, then the twelve inks round the wheel.
-/// Your name is set above them in what you choose, as the room will set
-/// it, and the sheet stays to let you try another.
-private struct NameColourSheet: View {
-    @Environment(AppModel.self) private var model
-
-    private static let yours: CGFloat = 60
-    private static let free: CGFloat = 44
-    private static let between: CGFloat = 18
-
-    var body: some View {
-        let picture = model.me.flatMap { model.portraitTint($0.id) }
-        // Your picture's colour, with no picture to take it from, is the
-        // page's ivory, and hangs as that.
-        let chosen = model.nameColour == .picture && picture == nil ? .ivory : model.nameColour
-        // Seven to a rule: still the 44 points a finger is owed in every
-        // column on the narrowest phone.
-        let choices: [NameColour] = (picture == nil ? [] : [.picture]) + [.ivory] + Ink.allCases.map { .ink($0) }
-        let rows = stride(from: 0, to: choices.count, by: 7).map {
-            Array(choices[$0..<min($0 + 7, choices.count)])
-        }
-        VStack(spacing: 24) {
-            SmallCaps(Copy.yourNameColour, size: 13)
-                .padding(.top, 30)
-                .accessibilityAddTraits(.isHeader)
-            VStack(spacing: 6) {
-                Text(firstName(model.me?.name ?? Copy.yourName))
-                    .font(RibbonType.displayMedium(40))
-                    .foregroundStyle(model.nameTint ?? Palette.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text(caption(chosen, picture: picture))
-                    .font(RibbonType.scriptureItalic(14))
-                    .foregroundStyle(Palette.muted)
-                    .contentTransition(.opacity)
-            }
-            .animation(RibbonMotion.arrive, value: chosen)
-            .accessibilityElement(children: .combine)
-            VStack(spacing: Self.between) {
-                ForEach(rows, id: \.self) { row in
-                    HStack(spacing: 0) {
-                        ForEach(row, id: \.self) { colour in
-                            Button {
-                                model.chooseNameColour(colour)
-                            } label: {
-                                HangingRibbon(
-                                    color: tint(colour, picture: picture),
-                                    width: 18,
-                                    length: colour == chosen ? Self.yours : Self.free)
-                                .frame(width: 44, height: Self.yours, alignment: .top)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.pressable)
-                            .accessibilityLabel(Copy.nameColourSpoken(spoken(colour), yours: colour == chosen))
-                            .accessibilityAddTraits(colour == chosen ? [.isSelected] : [])
-                        }
-                    }
-                    .overlay(alignment: .top) {
-                        HairlineRule()
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 34)
-        }
-        .frame(maxWidth: .infinity)
-        .room()
-        .presentationBackground(Palette.ground)
-        .presentationDetents([.height(230 + Self.yours * 2 + Self.between)])
-        .presentationDragIndicator(.visible)
-        .presentationSizing(.fitted)
-    }
-
-    private func tint(_ colour: NameColour, picture: Color?) -> Color {
-        switch colour {
-        case .picture: picture ?? Palette.text
-        case .ivory: Palette.text
-        case .ink(let ink): ink.color
-        }
-    }
-
-    private func spoken(_ colour: NameColour) -> String {
-        switch colour {
-        case .picture: Copy.yourPicturesColour
-        case .ivory: Copy.ivory
-        case .ink(let ink): ink.displayName
-        }
-    }
-
-    private func caption(_ colour: NameColour, picture: Color?) -> String {
-        switch colour {
-        case .picture: Copy.nameFromYourPicture
-        case .ivory: model.nameColour == .picture ? Copy.nameIvoryUntilAPicture : Copy.nameInIvory
-        case .ink(let ink): ink.displayName.capitalized
-        }
-    }
-}
-
 /// Your ribbons (A67): one for each room you read in, hanging from a
 /// hairline across the page the way a Bible's ribbons hang from its
 /// binding, each left where that room left it. A ribbon is a place, never a
@@ -1119,132 +807,10 @@ private struct YourRibbonsSection: View {
     }
 }
 
-/// The small print (A67): what the book is set in, and the credit owed for
-/// the original words (A60). Set small and centred, after the last thing
-/// that can be done here; the version is in the foot (I47).
-private struct Colophon: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        VStack(spacing: 10) {
-            WaveMark(color: Palette.muted.opacity(0.6))
-                .frame(width: 22, height: 22)
-            // Sentences, so set as sentences rather than in small caps.
-            Group {
-                Text(Copy.colophonSetIn(model.settings.face.name))
-                Text(Copy.originalCredit)
-            }
-            .font(RibbonType.ui(12))
-            .foregroundStyle(Palette.muted.opacity(0.7))
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, RibbonShape.textInset)
-    }
-}
-
-/// Your face beside your name, both changeable in place (S18) — presence is
-/// faces, so the face can be added or changed here, not only at onboarding.
-/// The name is a field that looks like a title: tap it and type; it commits
-/// when you are done and an empty name reverts.
-private struct YouIdentity: View {
-    @Environment(AppModel.self) private var model
-
-    @State private var name = ""
-    @State private var portraitItem: PhotosPickerItem?
-    @FocusState private var nameFocused: Bool
-
-    var body: some View {
-        // Read here, in the body, where the main actor is. The picker's
-        // label is a closure the model may not be reached from, and the
-        // face was being looked up twice besides.
-        let me = model.me
-        let face = me.flatMap { model.portrait($0.id) }
-        let hasFace = face != nil
-        // A title page (I47): your face in a double rule, and your name
-        // as a book's title is set, the reason under it in italic.
-        HStack(alignment: .center, spacing: 18) {
-                PhotosPicker(selection: $portraitItem, matching: .images) {
-                    PortraitView(person: me, ink: nil, size: 72, image: face)
-                        .overlay(Circle().stroke(Palette.text.opacity(0.22), lineWidth: 1))
-                        .padding(6)
-                        .overlay(Circle().stroke(Palette.text.opacity(0.10), lineWidth: 1))
-                        .accessibilityHidden(true)
-                }
-                .buttonStyle(.pressable)
-                // What the control does depends on whether there is a face
-                // behind it, and it should not go on saying "add" to
-                // somebody who has one.
-                .accessibilityLabel(hasFace ? Copy.changeYourPortrait : Copy.addAPortrait)
-                .onChange(of: portraitItem) { _, item in
-                    Task {
-                        if let data = try? await item?.loadTransferable(type: Data.self),
-                           let jpeg = downsampledJPEG(data) {
-                            await model.setPortrait(jpeg)
-                        }
-                    }
-                }
-            VStack(alignment: .leading, spacing: 6) {
-                TextField("", text: $name, prompt: Text(Copy.yourName).foregroundStyle(Palette.muted))
-                    .font(RibbonType.display(36))
-                    // In its colour, as the room greets you with it.
-                    .foregroundStyle(model.nameTint ?? Palette.text)
-                    .animation(RibbonMotion.arrive, value: model.nameColour)
-                    .focused($nameFocused)
-                    .submitLabel(.done)
-                    .textInputAutocapitalization(.words)
-                    .onSubmit(commit)
-                    .onChange(of: nameFocused) { _, focused in
-                        if !focused { commit() }
-                    }
-                    .frame(minHeight: 44)
-                    // The one field in the app that wears no paper: your
-                    // name, in the room's own display face, edited where it
-                    // is written (S18). With nothing under it there was
-                    // nothing to say it was a field at all — it read as a
-                    // heading, and the way to your own name was a tap nobody
-                    // had a reason to make. A hairline is the smallest thing
-                    // that says this line is yours to change; it brightens
-                    // under the caret and is otherwise as quiet as every
-                    // other rule on the screen.
-                    .overlay(alignment: .bottom) {
-                        Rectangle()
-                            .fill(nameFocused ? Palette.text : Palette.rule)
-                            .frame(height: 1)
-                            // A change of light: it fades under reduce
-                            // motion as well.
-                            .animation(RibbonMotion.arrive, value: nameFocused)
-                    }
-                    .accessibilityLabel(Copy.yourName)
-                    .accessibilityHint(Copy.editsYourName)
-                Text(hasFace ? Copy.yourFaceReason : Copy.addAPortraitReason)
-                    .font(RibbonType.scriptureItalic(14))
-                    .foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .onAppear { name = model.me?.name ?? "" }
-        .onChange(of: model.me?.name) { _, now in
-            if !nameFocused { name = now ?? "" }
-        }
-        .onDisappear { commit() }
-    }
-
-    private func commit() {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty {
-            name = model.me?.name ?? ""
-        } else if trimmed != model.me?.name {
-            model.updateMe(name: trimmed)
-        }
-    }
-}
-
 /// The account (§6.10): an emailed code, no passwords. Signed out is a
 /// state, not a nag — one quiet line, and the reason stated plainly. Absent
 /// entirely in a build with no backend (§6.1: no dead controls).
-private struct AccountSection: View {
+struct AccountSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -1318,7 +884,7 @@ private struct AccountSection: View {
 /// The door for a link this phone could not tap: one that arrived in an
 /// email on a laptop, or in a thread this phone can't open. It takes the
 /// link or the code out of it and hands the token to the same join thread.
-private struct JoinWithInviteScreen: View {
+struct JoinWithInviteScreen: View {
     @Environment(\.dismiss) private var dismiss
     var onToken: (UUID) -> Void
 

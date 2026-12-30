@@ -36,7 +36,7 @@ struct SignInInline: View {
                 // code underneath either — the thread that always works.
                 if model.auth0Available {
                     WayInButton(title: Copy.signInInABrowser) { signInWithAuth0() }
-                        .padding(.horizontal, 30)
+                        .padding(.horizontal, 0)
                 }
                 if model.passkeysAvailable {
                     QuietControl(title: Copy.useAPasskey) { signInWithPasskey() }
@@ -49,7 +49,7 @@ struct SignInInline: View {
                     keyboard: .emailAddress, contentType: .emailAddress,
                     focus: $focused, onSubmit: sendCode)
                 WayInButton(title: Copy.sendTheCode) { sendCode() }
-                    .padding(.horizontal, 40)
+                    .padding(.horizontal, 0)
                     .disabled(!emailReady || busy)
                     .opacity(readiness(emailReady))
             case .code:
@@ -62,7 +62,7 @@ struct SignInInline: View {
                     keyboard: .numberPad, contentType: .oneTimeCode,
                     focus: $focused, onSubmit: verify)
                 WayInButton(title: Copy.signIn) { verify() }
-                    .padding(.horizontal, 40)
+                    .padding(.horizontal, 0)
                     .disabled(!codeReady || busy)
                     .opacity(readiness(codeReady))
                 QuietControl(title: Copy.sendANewCode) { sendCode() }

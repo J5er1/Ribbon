@@ -143,7 +143,7 @@ private struct PlaceBar: View {
     }
 }
 
-private struct PlaceIcon: View {
+struct PlaceIcon: View {
     var place: Place
 
     var body: some View {

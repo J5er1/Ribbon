@@ -116,7 +116,7 @@ struct JoinFlow: View {
                 SmallCaps(roomName, size: 13)
             }
             WayInButton(title: Copy.join) { advanceFromPreview() }
-                .padding(.horizontal, 80)
+                .padding(.horizontal, PageInk.margin)
                 .padding(.top, 8)
             if let me = model.me, !asSomeoneElse {
                 // Joining as the person this phone already is (A37): the
@@ -179,7 +179,7 @@ struct JoinFlow: View {
             CentredTextField(text: $name, prompt: Copy.yourName, submitLabel: .done, contentType: .name, focus: $nameFocused, onSubmit: advanceFromName)
                 .padding(.horizontal, 40)
             WayInButton(title: Copy.thatsMe) { advanceFromName() }
-                .padding(.horizontal, 80)
+                .padding(.horizontal, PageInk.margin)
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 .opacity(name.trimmingCharacters(in: .whitespaces).isEmpty ? 0.3 : 1)
                 .animation(RibbonMotion.arrive, value: name.trimmingCharacters(in: .whitespaces).isEmpty)
