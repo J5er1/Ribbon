@@ -100,25 +100,14 @@ struct InkDot: View {
     }
 }
 
-/// The way in (S01): one wide control. A control says exactly what happens.
+/// The way in: one wide control, which is the bookplate now (I48). A
+/// control says exactly what happens.
 struct WayInButton: View {
     var title: String
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(RibbonType.uiMedium(18))
-                .foregroundStyle(Palette.ground)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(Palette.chartreuse, in: Capsule())
-                .contentShape(Capsule())
-        }
-        // The same give as a tile: the room's one wide control answers a
-        // finger the way everything else in the room does.
-        .buttonStyle(.pressable)
-        .hoverEffect(.lift)
+        Bookplate(title: title, action: action)
     }
 }
 

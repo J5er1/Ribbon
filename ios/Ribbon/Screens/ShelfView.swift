@@ -507,3 +507,50 @@ private struct QuotedHighlight: View {
         .contentShape(Rectangle())
     }
 }
+
+/// The books of rooms you are no longer in (I47), from the shelf: their
+/// jar, and each book in it, the latest first — its ember, its name and
+/// when it was read — opening its record. Its verses are quoted, not
+/// offered: there is no room to open them in. Reading it again begins it
+/// in the room the chooser is for.
+struct ElsewhereShelfScreen: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    var onReadAgain: (String) -> Void
+
+    var body: some View {
+        let books = model.booksFromElsewhere
+        RibbonScreen(title: Copy.readBeforeElsewhere, lede: Copy.readBeforeElsewhereLede, onBack: { dismiss() }) {
+            VStack(alignment: .leading, spacing: 14) {
+                JarView(embers: books.map(JarEmber.init), width: 140)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 12)
+                ForEach(books.reversed()) { reading in
+                    let name = Bible.book(id: reading.bookID)?.name ?? reading.bookID
+                    NavigationLink {
+                        EmberRecordScreen(reading: reading, onOpenVerse: nil, onReadAgain: onReadAgain)
+                    } label: {
+                        HStack(spacing: 14) {
+                            EmberView(scale: .small, shape: EmberView.shape(of: reading.id))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(name)
+                                    .font(RibbonType.display(20))
+                                    .foregroundStyle(Palette.text)
+                                SmallCaps(
+                                    RibbonClock.emberRange(
+                                        start: reading.startedAt,
+                                        end: reading.finishedAt ?? reading.startedAt),
+                                    size: 11)
+                            }
+                            Spacer(minLength: 0)
+                            Chevron()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+}

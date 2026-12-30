@@ -81,6 +81,11 @@ struct RibbonApp: App {
     @State private var markSettled = false
     @Environment(\.scenePhase) private var scenePhase
 
+    private var clockIsDark: Bool {
+        guard let model, markSettled, model.isOnboardedPerson else { return false }
+        return model.clothUnderClock && model.whatsNew == nil && !model.showingRound
+    }
+
     var body: some Scene {
         WindowGroup {
             ZStack {
@@ -110,7 +115,10 @@ struct RibbonApp: App {
                 }
             }
             .animation(RibbonMotion.settle, value: model == nil || !markSettled)
-            .preferredColorScheme(.dark)
+            // Ribbon is dark, whatever the phone is; only the clock over a
+            // light cloth is drawn as a light screen's (I48).
+            .environment(\.colorScheme, .dark)
+            .preferredColorScheme(clockIsDark ? .light : .dark)
             .task {
                 if model == nil {
                     let loaded = await AppModel.load()
@@ -232,20 +240,9 @@ struct RootView: View {
     /// An invite that arrived while the menu was open, held until the menu
     /// has actually gone (see below).
     @State private var deferredInvite: PendingInvite?
-    /// The finishing sequence's "Start another" lands in the chooser (S13).
-    @State private var chooserRequested = false
+    /// Which of the four places you are in (I48).
+    @State private var place = Place.home
     @State private var navigationPath = NavigationPath()
-    /// The pull on the fire (A48): 0 where it sits, 1 at the end of its
-    /// travel. The page rises on this number while `pulling` is set, and
-    /// the root carries it to 1 on the cover spring when the pull commits.
-    @State private var bookPull: CGFloat = 0
-    /// The reading a pull has taken hold of — built under the room the
-    /// moment the finger takes the fire, so there is a page to lift.
-    @State private var pulling: Reading?
-    /// Each hold on the fire, counted, so a page going back down from one
-    /// pull is not taken out from under the next one: a quick re-grab
-    /// lands while the last release is still settling.
-    @State private var pullHold = 0
     /// What the room's pushed pages grow out of (I45): a seat, an ember.
     @Namespace private var flowSpace
     /// How far the page is held up by the sweep from the Wave, in points
@@ -288,60 +285,17 @@ struct RootView: View {
     private var roomStack: some View {
         if let room = model.currentRoom {
             NavigationStack(path: $navigationPath) {
-                RoomScreen(
+                Shell(
                     room: room,
-                    chooserRequested: $chooserRequested,
-                    onOpenReading: { reading, target in openBook(reading, at: target) },
-                    onOpenRooms: { menu = .rooms },
-                    onYou: { menu = .you },
-                    bookPull: $bookPull,
-                    onBeginOpening: { reading in
-                        pullHold += 1
-                        // Under reduce motion nothing moves under the
-                        // finger, so there is no page to lift: it arrives,
-                        // fading, when the pull commits.
-                        if openReading == nil, !reduceMotion { pulling = reading }
-                    },
-                    onFinishOpening: { reading, rate in
-                        guard pulling?.id == reading.id else {
-                            openBook(reading, at: nil)
-                            return
-                        }
-                        // The finger started this: the page finishes the
-                        // movement from wherever the pull left it, at the
-                        // speed the finger let go at.
-                        openTarget = nil
-                        withAnimation(RibbonMotion.cover(rate: rate, towards: 1 - bookPull)) {
-                            bookPull = 1
-                            openReading = reading
-                        } completion: {
-                            pulling = nil
-                            bookPull = 0
-                        }
-                    },
-                    onAbandonOpening: { rate in
-                        // Let go short of the commit: the page goes back
-                        // down with the fire on the one spring, carrying the
-                        // finger's speed, and leaves the tree only once it
-                        // has arrived — not the moment the finger lifts.
-                        let hold = pullHold
-                        guard bookPull > 0 else {
-                            if openReading == nil { pulling = nil }
-                            return
-                        }
-                        withAnimation(RibbonMotion.handled(rate: rate, towards: -bookPull)) {
-                            bookPull = 0
-                        } completion: {
-                            if openReading == nil, pullHold == hold { pulling = nil }
-                        }
-                    },
-                    onPullRibbon: { reading, frame in openFromTheRibbon(reading, from: frame) },
-                    // In the book while the book is open; back out of its
-                    // slot when it closes.
+                    place: $place,
+                    onOpen: { reading, target in openBook(reading, at: target) },
+                    onRibbon: { reading, frame in openFromTheRibbon(reading, from: frame) },
+                    // In the book while the book is open; back out of the
+                    // cloth when it closes.
                     ribbonAway: ribbonFlight != nil || openReading != nil,
-                    onOpenPerson: { personID in
-                        navigationPath.append(PersonRoute(personID: personID, roomID: room.id))
-                    })
+                    onRoom: { menu = .rooms },
+                    onSettings: { menu = .you },
+                    covered: openReading != nil || menu != nil || !navigationPath.isEmpty)
                 .background(EdgeSwipeBack())
                 .navigationDestination(for: UUID.self) { readingID in
                     if let reading = model.state.readings.first(where: { $0.id == readingID }) {
@@ -354,7 +308,7 @@ struct RootView: View {
                                 openBook(reading, at: .verse(verse))
                             },
                             onReadAgain: { bookID in
-                                let new = model.startReading(bookID: bookID, in: room)
+                                let new = model.reading(of: bookID, in: room)
                                 // The book comes up over the record, and the
                                 // record goes from under it once the page is
                                 // all there is to see (I45). Popping it as the
@@ -396,30 +350,24 @@ struct RootView: View {
                 .toolbarVisibility(.hidden, for: .navigationBar)
             }
             .environment(\.flowSpace, flowSpace)
+            .onChange(of: room.id) { _, _ in place = .home }
             .overlay {
                 // The reading is a full-screen cover in spirit, but drawn
                 // in-tree so the closing drag settles like a book (S02) —
                 // sliding down over the room rather than a system sheet.
-                // While the fire is being pulled the page is already here,
-                // under the room's foot, rising on the pull's own number;
-                // opened any other way it comes up on the cover spring.
                 GeometryReader { proxy in
-                    if let reading = openReading ?? pulling {
+                    if let reading = openReading {
                         ReadingScreen(
                             room: room,
                             reading: reading,
                             openAt: openTarget,
-                            // Only a page that has been let up is open. One
-                            // still rising under a pull neither follows
-                            // anyone nor tells anyone where it is.
-                            isOpen: openReading != nil,
+                            isOpen: true,
                             onClose: { closeBook() },
                             onFinished: { closeBook() },
                             onStartAnother: {
-                                // The page goes down, and then the chooser
-                                // comes up (I45): never the one rising
-                                // through the other.
-                                closeBook { chooserRequested = true }
+                                // The page goes down, and the shelf
+                                // is there under it (I45).
+                                closeBook { place = .books }
                             },
                             onLift: { up in
                                 // Under reduce motion a page the size of the
@@ -471,7 +419,7 @@ struct RootView: View {
                                 .accessibilityHidden(true)
                         }
                         .rotationEffect(.degrees(bookTilt), anchor: tiltAnchor)
-                        .offset(y: (openReading == nil ? (1 - bookPull) * proxy.size.height : 0) - bookLift + bookDrop)
+                        .offset(y: bookDrop - bookLift)
                         // Lifted, it is a card: its corners round as it
                         // leaves, and the room shows round them. A mask as
                         // big as the screen, not a clip to the page's frame,
@@ -540,6 +488,17 @@ struct RootView: View {
                     model.pendingInvite = held
                 }
             }
+            .onChange(of: model.pendingBook) { _, reading in
+                // Asked for from a page pushed over the four places: the
+                // book comes up over it, and it goes from underneath.
+                guard let reading else { return }
+                model.pendingBook = nil
+                openBook(reading, at: nil) {
+                    var quiet = Transaction()
+                    quiet.disablesAnimations = true
+                    withTransaction(quiet) { navigationPath = NavigationPath() }
+                }
+            }
             .onChange(of: model.pendingDestination, initial: true) { _, destination in
                 // A tapped notification (S19): the room it was about, then
                 // the verse or the cards it named. The menu gets out of the
@@ -582,6 +541,7 @@ struct RootView: View {
                 .id(pending.token)
                 .presentationBackground(Palette.ground)
             }
+            .environment(\.ribbonColour, model.me.map { model.ribbonInk(of: $0.id, in: room).color } ?? SatinRibbon.colour)
         } else {
             // A person with no rooms (left their last one): a fresh room of
             // one, quietly — reading continues (§6.8).

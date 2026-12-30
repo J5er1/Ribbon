@@ -87,10 +87,23 @@ final class AppModel {
     /// so the page can say again where it is.
     private(set) var channelOpens = 0
 
+    /// A light cloth is under the clock (I48), so the clock is drawn dark.
+    var clothUnderClock = false
+    /// A book asked for from a page pushed over the four places: the root
+    /// opens it, and the pages go from under it.
+    var pendingBook: Reading?
+    /// The licensed chapters quoted in Saved, once read off the disk.
+    @ObservationIgnored var quotedChapters: [String: ScriptureChapter] = [:]
+
     /// Portraits cache (person id → image).
     private var portraits: [UUID: UIImage] = [:]
     /// Each portrait's colour, worked out once per image (I47).
     @ObservationIgnored private var portraitTints: [UUID: (image: ObjectIdentifier, tint: Color)] = [:]
+
+#if DEBUG
+    /// Somebody in the book, for a picture of the app (`SampleRoom`).
+    func pretend(present people: [PresentPerson]) { presentPeople = people }
+#endif
 
     init(state: AppState, store: LocalStore, presence: PresenceService) {
         self.state = state
@@ -526,6 +539,34 @@ final class AppModel {
         members(of: room).count >= 3
     }
 
+    /// The colour of somebody's ribbon in a room (I48). Their ink, where
+    /// they have one; and where they have not picked, one of the inks nobody
+    /// here has, given out in the order people joined, so that every phone
+    /// in the room gives them the same.
+    func ribbonInk(of personID: UUID, in room: Room) -> Ink {
+        let members = members(of: room)
+        if let picked = members.first(where: { $0.personID == personID })?.ink { return picked }
+        var left = [Ink.indigo, .rose, .jade, .ochre, .iris, .clay, .teal, .plum, .sky, .moss, .crimson, .bronze]
+        left.removeAll { ink in members.contains { $0.ink == ink } }
+        for member in members where member.ink == nil {
+            guard !left.isEmpty else { break }
+            let ink = left.removeFirst()
+            if member.personID == personID { return ink }
+        }
+        return .indigo
+    }
+
+    /// A room, said as a person would say it (I48): "You and Maya", its own
+    /// name when it has one, and, for a room nobody has joined yet, only
+    /// what it is.
+    func spokenName(of room: Room) -> String {
+        if let name = room.name, !name.isEmpty { return name }
+        let others = members(of: room)
+            .filter { $0.personID != state.me?.id }
+            .compactMap { person($0.personID).map { firstName($0.name) } }
+        return others.isEmpty ? Copy.yourReading : Copy.youAnd(others)
+    }
+
     /// The display name of a room: its own, or the members' first names.
     func displayName(of room: Room) -> String {
         if let name = room.name, !name.isEmpty { return name }
@@ -896,9 +937,30 @@ final class AppModel {
 
     // MARK: - Readings and the fire
 
-    /// The room's one open reading.
+    /// The room's open reading: of the books it has begun and not finished,
+    /// the one last begun, or the one you last read in, whichever is later
+    /// (I48). It was the first ever begun, so a second book started beside
+    /// it was read once and never seen again.
     func openReading(in room: Room) -> Reading? {
-        state.readings.first { $0.roomID == room.id && !$0.isFinished }
+        openReadings(in: room).first
+    }
+
+    /// Every book the room has begun and not finished, the latest first.
+    func openReadings(in room: Room) -> [Reading] {
+        func touched(_ reading: Reading) -> Date {
+            let read = state.positions
+                .first { $0.readingID == reading.id && $0.personID == state.me?.id }?.updatedAt
+            return max(reading.startedAt, read ?? .distantPast)
+        }
+        return state.readings
+            .filter { $0.roomID == room.id && !$0.isFinished }
+            .sorted { touched($0) > touched($1) }
+    }
+
+    /// The room's reading of a book, begun if it has not been: a book the
+    /// room already has open is the same reading, never a second one.
+    func reading(of bookID: String, in room: Room) -> Reading {
+        openReadings(in: room).first { $0.bookID == bookID } ?? startReading(bookID: bookID, in: room)
     }
 
     /// The shelf: every finished reading, oldest first (S10).
@@ -1140,7 +1202,7 @@ final class AppModel {
     func notes(in room: Room, matching query: String) -> [Note] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard query.count >= 2, let me = state.me else { return [] }
-        let readings = [openReading(in: room)].compactMap { $0 } + shelf(of: room).reversed()
+        let readings = openReadings(in: room) + shelf(of: room).reversed()
         return readings.flatMap { reading in
             notes(in: reading).filter { note in
                 guard note.authorID == me.id || note.foundBy.contains(me.id) else { return false }
@@ -1152,8 +1214,11 @@ final class AppModel {
     /// Notes left for me that I haven't found yet — the room's waiting rows
     /// (S01). Rows, never a count, never a badge.
     func waitingNotes(in room: Room) -> [Note] {
-        guard let me = state.me, let reading = openReading(in: room) else { return [] }
-        return notes(in: reading).filter { $0.authorID != me.id && !$0.foundBy.contains(me.id) }
+        guard let me = state.me else { return [] }
+        // In every book the room has open, the one you are in first.
+        return openReadings(in: room).flatMap { reading in
+            notes(in: reading).filter { $0.authorID != me.id && !$0.foundBy.contains(me.id) }
+        }
     }
 
     @discardableResult
@@ -1555,12 +1620,26 @@ final class AppModel {
     /// built underneath it, so leaving is one movement from reading.
     private(set) var whatsNew: WhatsNewRelease?
 
+    /// Somebody who already uses Ribbon is being shown round the new look
+    /// (I48).
+    private(set) var showingRound = false
+
+    /// They have been, or would rather not be.
+    func shownRound() {
+        showingRound = false
+        guard !state.hasSeenNewLook else { return }
+        state.hasSeenNewLook = true
+        persist()
+    }
+
     /// A tap from outside has arrived. Before the decision it makes this
     /// launch not a plain one, so the screen waits for the next; with the
     /// screen up, it takes the screen with it — the tap goes where it
     /// meant rather than arriving underneath a page of news.
     func sentFromOutside() {
         sentSomewhere = true
+        // Owed still: the next plain launch shows them round.
+        showingRound = false
         leaveWhatsNew()
     }
 
@@ -1581,6 +1660,18 @@ final class AppModel {
         // older release and then lost its person — but the four questions
         // are what this phone is about to show, and a tour in front of them
         // is the thing §6.1 forbids outright.
+        // Somebody who knew Ribbon before the new look is shown round it
+        // once (I48), in place of the release's page; it says the same and
+        // more. Somebody new never needs to be.
+        if !hasHistory, !state.hasSeenNewLook {
+            state.hasSeenNewLook = true
+            persist()
+        }
+        if hasHistory, isOnboardedPerson, plainLaunch, !state.hasSeenNewLook {
+            showingRound = true
+            recordWhatsNew(WhatsNew.releases.first?.id)
+            return
+        }
         let release = hasHistory && isOnboardedPerson
             ? WhatsNew.toShow(lastSeen: lastSeen, hasHistory: hasHistory, plainLaunch: plainLaunch)
             : nil
@@ -1674,6 +1765,8 @@ final class AppModel {
         let whatsNewSeen = WhatsNew.releases.first?.id ?? state.whatsNewSeen
         state = AppState()
         state.whatsNewSeen = whatsNewSeen
+        // The new look is all they will ever have met here (I48).
+        state.hasSeenNewLook = true
         portraits = [:]
         persist()
         RoomWatch.stop()
