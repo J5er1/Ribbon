@@ -720,10 +720,10 @@ Seen on a phone, both platforms, in a room of two:
 
 By hand, in this order:
 
-1. Put the five welcome photographs in the `build-photos` bucket, and add
-   `BUILD_PHOTOS_KEY` to Xcode Cloud as a secret variable (and to GitHub's
-   Actions secrets, for the pictures CI takes). Then drop the temporary
-   policy: `drop policy if exists build_photos_write_once on storage.objects;`
+1. *Done 30 December 2026:* the five welcome photographs are in the
+   `build-photos` bucket, `BUILD_PHOTOS_KEY` is a secret in Xcode Cloud, and
+   the temporary upload policy is dropped. Left, if CI's pictures should show
+   the photographs too: the same key in GitHub's Actions secrets.
 2. Apply `supabase/migrations/20261230210000_ribbon_what_passes_between.sql`.
    Until it is, a signed-in phone draws none of the controls that need it.
 3. Deploy `supabase/functions/push`, which says the five new things.

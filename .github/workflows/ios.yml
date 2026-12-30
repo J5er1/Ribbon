@@ -19,7 +19,20 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    # GitHub sometimes has no Apple silicon Mac to lend for hours, and drops a
+    # job that waits a quarter of an hour. Its Intel Macs are a separate queue,
+    # so they compile the app too (for arm64, the same as the other), and a
+    # change gets an answer from whichever comes first. The pictures need
+    # Apple silicon.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            pictures: true
+          - runner: macos-26-intel
+            pictures: false
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
       - name: Checkout
@@ -62,12 +75,12 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: xcodebuild-log
+          name: xcodebuild-log-${{ matrix.runner }}
           path: build.log
           retention-days: 7
 
       - name: Photograph every screen
-        if: github.event_name == 'pull_request'
+        if: matrix.pictures && github.event_name == 'pull_request'
         timeout-minutes: 25
         run: |
           set -e
@@ -90,7 +103,7 @@ jobs:
           ls ~/Library/Logs/DiagnosticReports/Ribbon* 2>/dev/null && cp ~/Library/Logs/DiagnosticReports/Ribbon* screens/ || true
 
       - name: Keep the pictures
-        if: always() && github.event_name == 'pull_request'
+        if: always() && matrix.pictures && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: screens
