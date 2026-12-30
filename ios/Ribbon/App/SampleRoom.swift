@@ -50,7 +50,7 @@ extension AppModel {
         state.hasAskedAboutNotifications = true
         guard ![.homeEmpty, .savedEmpty].contains(scene) else {
             if scene == .savedEmpty {
-                let begun = Reading(roomID: room.id, bookID: "RUT", startedAt: ago(1))
+                let begun = Reading(roomID: room.id, bookID: "RUT", startedAt: ago(1), handiwork: Handiwork(scale: .small))
                 state.readings = [begun]
                 state.positions = [ReadingPosition(readingID: begun.id, personID: me.id, chapter: 2, verse: 1, updatedAt: ago(1))]
             }
