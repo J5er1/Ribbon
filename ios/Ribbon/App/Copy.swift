@@ -917,6 +917,7 @@ enum Copy {
     /// borrowing another release's words.
     static func whatsNewTitle(_ releaseID: String) -> String {
         switch releaseID {
+        case "2026-12-new-look": return "Your open book"
         case "2026-10-original": return "The words under the words"
         case "2026-10-following": return "Staying on the same page"
         case "2026-10-flyleaf": return "The front of the book"

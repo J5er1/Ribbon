@@ -68,7 +68,7 @@ jobs:
 
       - name: Photograph every screen
         if: github.event_name == 'pull_request'
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
           set -e
           mkdir -p screens
@@ -83,7 +83,8 @@ jobs:
           xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/Ribbon.app
           for scene in $(sed -n '/enum SampleScene/,/static var/p' ios/Ribbon/App/SampleRoom.swift | grep '^ *case' | sed 's/case//; s/,//g'); do
             SIMCTL_CHILD_RIBBON_SCENE=$scene xcrun simctl launch --terminate-running-process "$device" bible.ribbon.app > /dev/null || echo "::warning::$scene did not launch"
-            sleep 4
+            # The reading page lands, then does what its scene asks.
+            case $scene in selecting|hebrew|hebrewWord|openNote|listening|laid) sleep 9;; *) sleep 4;; esac
             xcrun simctl io "$device" screenshot --type=jpeg "screens/$scene.jpg" > /dev/null 2>&1
           done
           ls ~/Library/Logs/DiagnosticReports/Ribbon* 2>/dev/null && cp ~/Library/Logs/DiagnosticReports/Ribbon* screens/ || true

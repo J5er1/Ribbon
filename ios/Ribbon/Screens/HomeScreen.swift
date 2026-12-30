@@ -21,6 +21,13 @@ struct HomeScreen: View {
     @State private var showFire = false
     @State private var showInvite = false
     @State private var showInk = false
+    @State private var catchingUp: CatchingUp?
+
+    /// What there was when it was opened: it does not change underfoot.
+    private struct CatchingUp: Identifiable {
+        let id = UUID()
+        let left: [LeftForYou]
+    }
 
     private var reading: Reading? { model.openReading(in: room) }
 
@@ -62,6 +69,9 @@ struct HomeScreen: View {
         }
         .sheet(isPresented: $showInvite) { InviteSheet(room: room) }
         .sheet(isPresented: $showInk) { InkPickerSheet(room: room) }
+        .fullScreenCover(item: $catchingUp) { one in
+            CatchUpScreen(room: room, left: one.left, onOpen: onOpen)
+        }
     }
 
     // MARK: Under the cloth
@@ -78,6 +88,7 @@ struct HomeScreen: View {
             } else {
                 if let reading {
                     waiting(reading)
+                    if people > 1, model.mayExchange(in: room) { TonightRow(room: room) }
                     let state = model.fireState(of: reading)
                     Button { showFire = true } label: {
                         PageRow(Copy.fireTitle(state), detail: Copy.fireDetail(state, people: people)) {
@@ -120,22 +131,13 @@ struct HomeScreen: View {
     /// everybody has answered. Names, never a number.
     @ViewBuilder
     private func waiting(_ reading: Reading) -> some View {
-        let notes = model.waitingNotes(in: room)
-        if let first = notes.first {
-            let names = notes.compactMap { model.person($0.authorID).map { firstName($0.name) } }
+        let left = model.leftForMe(in: room)
+        if let first = left.first {
+            let names = left.compactMap { model.otherName($0.personID) }
                 .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-            let places = notes.map(\.verse.chapterFormatted)
-                .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-            // In its own book, which may not be the one on the cloth.
-            let book = model.state.readings.first { $0.id == first.readingID } ?? reading
-            Button { onOpen(book, .verse(first.verse)) } label: {
-                PageRow(
-                    Copy.leftNotes(names, voice: first.kind == .voice, several: notes.count > 1),
-                    detail: notes.count == 1 ? first.verse.formatted : Copy.listOf(Array(places.prefix(3)))
-                ) {
-                    RowDisc(
-                        symbol: first.kind == .voice && notes.count == 1 ? "waveform" : "text.bubble",
-                        color: model.ribbonInk(of: first.authorID, in: room).color)
+            Button { catchingUp = CatchingUp(left: left) } label: {
+                PageRow(Copy.catchUpWith(Array(names.prefix(3))), detail: Copy.catchUpDetail) {
+                    RowDisc(symbol: "text.bubble", color: model.ribbonInk(of: first.personID, in: room).color)
                 }
             }
             .buttonStyle(.pressable)

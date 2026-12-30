@@ -10,6 +10,9 @@ import RibbonCore
 enum SampleScene: String {
     case home, homeQuiet, homeEmpty, books, booksLower, search, book, saved, savedEmpty, together, togetherAlone, group
     case readingWith, fire, settings, ribbon, reading
+    case selecting, hebrew, hebrewWord, openNote, listening, laid
+    case markSheet, noteSheet, catchNote, catchMark, catchWord, catchPrayer
+    case tonightAsk, tonightInvited, pray, giveWord, words, talk, keepsake
     case welcome, name, who, them, begin, send, practice, passage
     case round, roundRibbon, roundHome, roundPlaces, roundEnd
 
@@ -78,6 +81,27 @@ extension AppModel {
             Note(readingID: mark.id, authorID: maya.id, verse: VerseAddress(bookID: "MRK", chapter: 4, verse: 39),
                  kind: .written, body: "I needed this one today.", createdAt: ago(20), foundBy: [me.id]),
         ]
+        let hesed = GivenWord(
+            text: "חֶסֶד", translit: "ḥesed", rendering: "kindness",
+            meaning: "Loyal love that stays when it doesn't have to.", strongs: "H2617", isHebrew: true)
+        let ruthMark = state.highlights[0], herNote = state.notes[0]
+        state.exchanges = [
+            Exchange(roomID: room.id, readingID: ruth.id, kind: .meToo, about: ruthMark.id, personID: me.id, createdAt: ago(0.9)),
+            Exchange(roomID: room.id, readingID: ruth.id, kind: .talkLater, about: ruthMark.id, personID: maya.id, createdAt: ago(0.8)),
+            Exchange(roomID: room.id, readingID: ruth.id, kind: .reply, about: ruthMark.id, personID: me.id,
+                     body: "I keep coming back to this one.", createdAt: ago(0.7)),
+            Exchange(roomID: room.id, readingID: ruth.id, kind: .talkLater, about: herNote.id, personID: me.id, createdAt: ago(0.3)),
+            Exchange(roomID: room.id, readingID: ruth.id, kind: .word, personID: maya.id, toID: me.id,
+                     verse: VerseAddress(bookID: "RUT", chapter: 1, verse: 8),
+                     body: "This is what you did for me last winter.", word: hesed, createdAt: ago(0.2)),
+            Exchange(roomID: room.id, kind: .prayer, personID: maya.id, body: "For my mum's appointment on Thursday.", createdAt: ago(0.1)),
+        ]
+        if scene != .tonightAsk {
+            state.exchanges.append(Exchange(
+                roomID: room.id, kind: .tonight, personID: maya.id,
+                at: Date(timeIntervalSinceNow: 3 * 3600), createdAt: ago(0.05)))
+        }
+        for room in state.rooms { state.caughtUp[room.id] = ago(2) }
         let model = AppModel(state: state, store: LocalStore(), presence: LocalPresenceService())
         if ![.homeQuiet, .togetherAlone, .send, .practice, .who, .them, .begin].contains(scene) {
             model.pretend(present: [PresentPerson(
@@ -98,7 +122,7 @@ struct SampleStage: View {
         _model = State(initialValue: AppModel.sample(scene))
         _place = State(initialValue: switch scene {
         case .books, .booksLower, .search: .books
-        case .saved, .savedEmpty: .saved
+        case .saved, .savedEmpty, .words, .talk: .saved
         case .together, .togetherAlone, .group: .together
         default: .home
         })
@@ -115,7 +139,7 @@ struct SampleStage: View {
     private var stage: some View {
         if let room = model.currentRoom {
             switch scene {
-            case .home, .homeQuiet, .homeEmpty, .books, .booksLower, .search, .saved, .savedEmpty, .together, .togetherAlone, .group:
+            case .home, .homeQuiet, .homeEmpty, .books, .booksLower, .search, .saved, .savedEmpty, .words, .talk, .together, .togetherAlone, .group:
                 NavigationStack { shell(room) }
             case .book: over(room) { BookSheet(room: room, book: Bible.book(id: "RUT")!) { _ in } }
             case .readingWith: over(room) { ReadingWithSheet() }
@@ -128,7 +152,29 @@ struct SampleStage: View {
                         onClose: {}, onText: {}, onRoom: {}, onDownloads: {},
                         onNotifications: {}, onWhatsNew: {}, onBeingFound: {})
                 }
-            case .reading: RootView().onAppear { model.pendingBook = model.openReading(in: room) }
+            case .markSheet:
+                over(room) { MarkSheet(room: room, reading: model.openReading(in: room)!, marked: .mark(model.state.highlights[0])) {} }
+            case .noteSheet:
+                over(room) { MarkSheet(room: room, reading: model.openReading(in: room)!, marked: .note(model.state.notes[0])) {} }
+            case .catchNote: catchUp(room) { if case .note = $0 { true } else { false } }
+            case .catchMark: catchUp(room) { if case .mark = $0 { true } else { false } }
+            case .catchWord: catchUp(room) { if case .word = $0 { true } else { false } }
+            case .catchPrayer: catchUp(room) { if case .prayer = $0 { true } else { false } }
+            case .tonightAsk, .tonightInvited: over(room) { TonightSheet(room: room) }
+            case .pray: over(room) { PraySheet(room: room) }
+            case .giveWord:
+                over(room) {
+                    GiveWordSheet(
+                        room: room, reading: model.openReading(in: room),
+                        word: model.state.exchanges.compactMap(\.word)[0],
+                        verse: VerseAddress(bookID: "RUT", chapter: 1, verse: 8))
+                }
+            case .keepsake:
+                NavigationStack {
+                    EmberRecordScreen(reading: model.shelf(of: room)[0], onOpenVerse: { _ in }, onReadAgain: { _ in })
+                }
+            case .reading, .selecting, .hebrew, .hebrewWord, .openNote, .listening, .laid:
+                RootView().onAppear { model.pendingBook = model.openReading(in: room) }
             case .welcome: OnboardingFlow(sample: .welcome) {}
             case .name: OnboardingFlow(sample: .ribbon) {}
             case .who: OnboardingFlow(sample: .who) {}
@@ -149,6 +195,12 @@ struct SampleStage: View {
         Shell(
             room: room, place: $place, onOpen: { _, _ in }, onRibbon: { _, _ in }, ribbonAway: false,
             onRoom: {}, onSettings: {}, covered: false)
+    }
+
+    /// Everything left, with the one asked for first.
+    private func catchUp(_ room: Room, first: (LeftForYou) -> Bool) -> some View {
+        let left = model.leftForMe(in: room)
+        return CatchUpScreen(room: room, left: left.filter(first) + left.filter { !first($0) }, onOpen: { _, _ in })
     }
 
     private func over<Content: View>(_ room: Room, @ViewBuilder _ content: @escaping () -> Content) -> some View {

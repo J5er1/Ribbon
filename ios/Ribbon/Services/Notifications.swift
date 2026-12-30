@@ -138,6 +138,21 @@ enum Notifications {
         UNUserNotificationCenter.current().add(request)
     }
 
+    /// The phone's own reminder at an hour both sides agreed to (A77).
+    /// Saying it again replaces it.
+    static func remind(id: String, line: String, at date: Date, to destination: Destination) {
+        guard allowed else { return }
+        let content = UNMutableNotificationContent()
+        content.title = line
+        content.userInfo = destination.userInfo
+        content.threadIdentifier = destination.roomID.uuidString
+        content.sound = .default
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+
     static func forget(ids: [String]) {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)

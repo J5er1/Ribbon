@@ -137,7 +137,9 @@ struct OriginalPanel: View {
     private var content: some View {
         let section = roomSection
         return VStack(alignment: .leading, spacing: 16) {
-            SmallCaps(Copy.originalHeading(selection.language, selection.range.formatted), size: 12)
+            Text(Copy.originalHeading(selection.language, selection.range.formatted))
+                .font(RibbonType.displayMedium(22))
+                .foregroundStyle(Palette.text)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($headingFocused)
             ForEach(selection.verses) { verse in
@@ -196,24 +198,25 @@ struct OriginalPanel: View {
         } label: {
             VStack(spacing: 3) {
                 Text(word.word.text)
-                    .font(RibbonType.original(22, hebrew: hebrew))
+                    .font(RibbonType.original(hebrew ? 32 : 26, hebrew: hebrew))
                     .foregroundStyle(Palette.text)
                     // Room above and below for the points, so a vowel
                     // under a letter is never clipped.
                     .padding(.vertical, hebrew ? 4 : 1)
                 Text(word.word.translit)
-                    .font(RibbonType.scriptureItalic(13))
-                    .foregroundStyle(Palette.muted)
+                    .font(RibbonType.scriptureItalic(16))
+                    .foregroundStyle(PageInk.muted)
                 Text(word.rendering ?? Copy.originalNotOnItsOwn)
-                    .font(RibbonType.ui(13))
-                    .foregroundStyle(word.rendering == nil ? Palette.muted.opacity(0.7) : Palette.text.opacity(0.75))
+                    .font(RibbonType.ui(16))
+                    .foregroundStyle(word.rendering == nil ? PageInk.muted : Palette.text.opacity(0.85))
             }
             .multilineTextAlignment(.center)
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .background {
                 if open {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.raised)
+                    RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous)
+                        .strokeBorder(Palette.chartreuse, lineWidth: 2)
                 }
             }
             .frame(minWidth: 44, minHeight: 44)
@@ -241,34 +244,42 @@ struct OriginalPanel: View {
             if let entry {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(entry.lemma)
-                        .font(RibbonType.original(19, hebrew: hebrew))
+                        .font(RibbonType.original(28, hebrew: hebrew))
                         .foregroundStyle(Palette.text)
                         .padding(.vertical, hebrew ? 3 : 0)
                     Text(entry.translit)
-                        .font(RibbonType.scriptureItalic(14))
+                        .font(RibbonType.scriptureItalic(18))
                         .foregroundStyle(Palette.muted)
                 }
                 if !entry.definition.isEmpty {
                     Text(entry.definition)
-                        .font(RibbonType.ui(15))
+                        .font(RibbonType.ui(18))
                         .foregroundStyle(Palette.text.opacity(0.85))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let grammar = grammar(of: word) {
                 Text(grammar)
-                    .font(RibbonType.ui(14))
+                    .font(RibbonType.ui(16))
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let strongs = word.word.strongs {
                 SmallCaps(Copy.originalStrongs(strongs), size: 11, color: Palette.muted.opacity(0.8))
             }
+            // Heard, kept, or given to somebody (A77).
+            WordActions(
+                room: room,
+                word: GivenWord(
+                    text: word.word.text, translit: word.word.translit, rendering: word.rendering,
+                    meaning: entry?.definition, strongs: word.word.strongs, isHebrew: hebrew),
+                verse: VerseAddress(bookID: selection.bookID, chapter: selection.chapter, verse: word.verse))
+                .padding(.top, 8)
         }
-        .padding(12)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: In this room

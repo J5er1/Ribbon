@@ -13,7 +13,7 @@ struct SavedScreen: View {
     var onOpen: (Reading, ReadingPlace?) -> Void
     var onLight: (Bool) -> Void
 
-    private enum Kind: Hashable { case all, highlights, notes }
+    private enum Kind: Hashable { case all, highlights, notes, words, talk }
 
     @State private var kind = Kind.all
     @State private var ink: Ink?
@@ -46,7 +46,7 @@ struct SavedScreen: View {
                             .padding(.top, outer.safeAreaInsets.top + 24)
                             .readableColumn()
                     }
-                    if all.isEmpty { empty } else { list(all) }
+                    if all.isEmpty, Exchanges.words(in: model.exchanges(in: room)).isEmpty { empty } else { list(all) }
                 }
                 .padding(.bottom, 40)
             }
@@ -56,6 +56,12 @@ struct SavedScreen: View {
                 clothHeight: marks.isEmpty ? 0 : clothHeight, onLight: onLight))
             .ignoresSafeArea(edges: .top)
         }
+#if DEBUG
+        .onAppear {
+            if SampleScene.asked == .words { kind = .words }
+            if SampleScene.asked == .talk { kind = .talk }
+        }
+#endif
     }
 
     private var empty: some View {
@@ -99,12 +105,26 @@ struct SavedScreen: View {
         return VStack(alignment: .leading, spacing: 0) {
             SearchField(text: $query, prompt: Copy.searchSaved)
                 .padding(.top, 20)
-            HStack(spacing: 8) {
-                tab(Copy.all, .all)
-                tab(Copy.marks, .highlights)
-                tab(Copy.notesTitle, .notes)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    tab(Copy.all, .all)
+                    tab(Copy.marks, .highlights)
+                    tab(Copy.notesTitle, .notes)
+                    if model.mayExchange(in: room) {
+                        tab(Copy.words, .words)
+                        if model.members(of: room).count > 1 { tab(Copy.toTalkAbout, .talk) }
+                    }
+                }
+                .padding(.horizontal, PageInk.margin)
             }
+            .scrollIndicators(.hidden)
+            .padding(.horizontal, -PageInk.margin)
             .padding(.top, 16)
+            if kind == .words {
+                KeptWords(room: room, query: words, onOpen: onOpen)
+            } else if kind == .talk {
+                ToTalkAbout(room: room, onOpen: onOpen)
+            } else {
             if inks.count > 1 {
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
@@ -143,6 +163,7 @@ struct SavedScreen: View {
                 }
             }
             .padding(.top, 8)
+            }
         }
         .padding(.horizontal, PageInk.margin)
         .readableColumn()

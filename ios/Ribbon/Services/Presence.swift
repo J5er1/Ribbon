@@ -45,6 +45,9 @@ enum PresenceEvent: Sendable {
     case reading(
         personID: UUID, source: String, book: String, report: ReadingReport,
         translation: TranslationID?, word: Int?, wordsSource: String?)
+    /// Somebody's book is being read to them, and has come to this verse
+    /// (A77); nil when it has stopped.
+    case listening(personID: UUID, at: VerseAddress?)
 }
 
 @MainActor
@@ -102,12 +105,17 @@ protocol PresenceService: AnyObject {
     /// other phones catch up now rather than at their next foreground.
     func announceChange() async
 
+    /// Your book is being read aloud, and has come to this verse; nil when
+    /// it stops (A77). Whoever is in the book can listen along.
+    func sendListening(at verse: VerseAddress?) async
+
     var events: AsyncStream<PresenceEvent> { get }
 }
 
 extension PresenceService {
     /// Nothing to ask of a line that is not a room channel.
     func askAgain() async {}
+    func sendListening(at verse: VerseAddress?) async {}
 
     /// An announcement made by something you did.
     func present(

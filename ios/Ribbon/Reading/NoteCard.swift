@@ -12,6 +12,8 @@ struct NoteCard: View {
     let authorInk: Ink
     var onTakeBack: () -> Void
     var onEdit: () -> Void
+    /// The way to answer it (A77). Nil where there is nobody to.
+    var onAnswer: (() -> Void)?
 
     @State private var player = VoicePlayer()
     @State private var transcriptShown = false
@@ -32,11 +34,22 @@ struct NoteCard: View {
             switch note.kind {
             case .written:
                 Text(note.body ?? "")
-                    .font(RibbonType.ui(16))
+                    .font(RibbonType.ui(18))
                     .foregroundStyle(Palette.text)
                     .fixedSize(horizontal: false, vertical: true)
             case .voice:
                 voiceBody
+            }
+            if let onAnswer {
+                let said = model.state.exchanges.contains { $0.about == note.id && $0.kind == .reply }
+                Button(action: onAnswer) {
+                    Text(said ? Copy.seeReplies : Copy.replyTile)
+                        .font(RibbonType.uiMedium(16))
+                        .foregroundStyle(Palette.text)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressable)
             }
             // The verse in the author's own version used to be quoted
             // here, and went with A42, when a room read one version and

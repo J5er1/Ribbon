@@ -638,6 +638,9 @@ struct NotificationSettingsScreen: View {
                 SettingSwitch(Copy.thinkingOfYou, subtitle: thinkingSub, isOn: Binding(
                     get: { prefs.thinkingOfYou },
                     set: { on in var p = prefs; p.thinkingOfYou = on; model.setNotificationPrefs(p, for: room) }))
+                SettingSwitch(Copy.readingTonight, subtitle: Copy.readingTonightSub, isOn: Binding(
+                    get: { prefs.readTonight },
+                    set: { on in var p = prefs; p.readTonight = on; model.setNotificationPrefs(p, for: room) }))
             }
         }
     }

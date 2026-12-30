@@ -27,6 +27,8 @@ enum PendingWrite: Codable, Hashable {
     case wouldOpen(membershipID: UUID)
     /// A room's line, by the room's id.
     case roomLine(roomID: UUID)
+    /// Something said over the page (A77), by its id.
+    case exchange(UUID)
 }
 
 /// A note this phone is still deleting: what the delete needs to know
@@ -122,6 +124,17 @@ struct AppState: Codable {
     /// What your name is written in, in your room's greeting (I47).
     var nameColour = NameColour.picture
 
+    /// What has passed between people over the page (A77).
+    var exchanges: [Exchange] = []
+    /// Ones taken back here that the backend still has.
+    var pendingExchangeDeletes: Set<UUID> = []
+    /// When you last caught up, room by room. A room with no entry starts
+    /// from the day this phone first knew of it, so nothing old is news.
+    var caughtUp: [UUID: Date] = [:]
+    /// Readings whose ribbon you laid yourself (A77), and where: closing
+    /// the book does not carry it on.
+    var laidRibbons: [UUID: VerseAddress] = [:]
+
     enum CodingKeys: String, CodingKey {
         case me, people, rooms, memberships, readings, notes, highlights, quietDays, positions, ribbons, cards, invites, currentRoomID, settings, hasSeenMarginHint, hasPulledTheFire, hasAskedAboutNotifications, portraitETags, notifiedThrough, invitesNotYetPushed, invitesHandedOut
         case pendingRoomPushes, pendingNoteDeletes, pendingNotePushes, pendingHighlightDeletes, unsaid
@@ -129,6 +142,7 @@ struct AppState: Codable {
         case whatsNewSeen, hasSeenNewLook
         case beingFound, blockedNames, closedRooms
         case nameColour
+        case exchanges, pendingExchangeDeletes, caughtUp, laidRibbons
     }
 
     init() {}
@@ -170,6 +184,12 @@ struct AppState: Codable {
         blockedNames = try container.decodeIfPresent([UUID: String].self, forKey: .blockedNames) ?? [:]
         closedRooms = try container.decodeIfPresent([Room].self, forKey: .closedRooms) ?? []
         nameColour = (try? container.decodeIfPresent(NameColour.self, forKey: .nameColour)) ?? .picture
+        // One a later build wrote in a way this one cannot read costs these,
+        // which come back on the next pull, and never the file.
+        exchanges = (try? container.decodeIfPresent([Exchange].self, forKey: .exchanges)) ?? []
+        pendingExchangeDeletes = (try? container.decodeIfPresent(Set<UUID>.self, forKey: .pendingExchangeDeletes)) ?? []
+        caughtUp = (try? container.decodeIfPresent([UUID: Date].self, forKey: .caughtUp)) ?? [:]
+        laidRibbons = (try? container.decodeIfPresent([UUID: VerseAddress].self, forKey: .laidRibbons)) ?? [:]
     }
 }
 

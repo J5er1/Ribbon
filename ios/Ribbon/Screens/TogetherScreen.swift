@@ -41,6 +41,9 @@ struct TogetherScreen: View {
                             }
                             .buttonStyle(.pressable)
                         }
+                        if model.mayExchange(in: room) {
+                            PrayerSection(room: room).padding(.top, 36)
+                        }
                         finished(alone: others.isEmpty)
                             .padding(.top, 36)
                         Button(action: onRoom) {

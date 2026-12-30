@@ -10,6 +10,8 @@ import SwiftUI
 
 enum RibbonShape {
     static let small: CGFloat = 12
+    /// A bubble, a box to write in (I48).
+    static let medium: CGFloat = 20
     static let row: CGFloat = 16
     static let card: CGFloat = 22
     static let group: CGFloat = 28

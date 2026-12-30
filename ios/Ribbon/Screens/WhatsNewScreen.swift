@@ -282,6 +282,14 @@ private struct WhatsNewItemView: View {
         case .numbersStay: NumbersStayVignette(startsAfter: startsAfter)
         case .wavesFill: WavesFillVignette(startsAfter: startsAfter)
         case .askTheRoom: AskTheRoomVignette(startsAfter: startsAfter)
+        case .newLook: NewLookVignette(item: .newLook, startsAfter: startsAfter)
+        case .saidBack: NewLookVignette(item: .saidBack, startsAfter: startsAfter)
+        case .catchUp: NewLookVignette(item: .catchUp, startsAfter: startsAfter)
+        case .readTonight: NewLookVignette(item: .readTonight, startsAfter: startsAfter)
+        case .listenTogether: NewLookVignette(item: .listenTogether, startsAfter: startsAfter)
+        case .givenWord: NewLookVignette(item: .givenWord, startsAfter: startsAfter)
+        case .laidRibbon: NewLookVignette(item: .laidRibbon, startsAfter: startsAfter)
+        case .keepsake: NewLookVignette(item: .keepsake, startsAfter: startsAfter)
         }
     }
 
@@ -312,6 +320,14 @@ private struct WhatsNewItemView: View {
         case .numbersStay: return Copy.whatsNewNumbersStayTitle
         case .wavesFill: return Copy.whatsNewWavesFillTitle
         case .askTheRoom: return Copy.whatsNewAskTitle
+        case .newLook: return Copy.whatsNewNewLookTitle
+        case .saidBack: return Copy.whatsNewSaidBackTitle
+        case .catchUp: return Copy.whatsNewCatchUpTitle
+        case .readTonight: return Copy.whatsNewReadTonightTitle
+        case .listenTogether: return Copy.whatsNewListenTogetherTitle
+        case .givenWord: return Copy.whatsNewGivenWordTitle
+        case .laidRibbon: return Copy.whatsNewLaidRibbonTitle
+        case .keepsake: return Copy.whatsNewKeepsakeTitle
         }
     }
 
@@ -342,6 +358,14 @@ private struct WhatsNewItemView: View {
         case .numbersStay: return Copy.whatsNewNumbersStayBody
         case .wavesFill: return Copy.whatsNewWavesFillBody
         case .askTheRoom: return Copy.whatsNewAskBody
+        case .newLook: return Copy.whatsNewNewLookBody
+        case .saidBack: return Copy.whatsNewSaidBackBody
+        case .catchUp: return Copy.whatsNewCatchUpBody
+        case .readTonight: return Copy.whatsNewReadTonightBody
+        case .listenTogether: return Copy.whatsNewListenTogetherBody
+        case .givenWord: return Copy.whatsNewGivenWordBody
+        case .laidRibbon: return Copy.whatsNewLaidRibbonBody
+        case .keepsake: return Copy.whatsNewKeepsakeBody
         }
     }
 }

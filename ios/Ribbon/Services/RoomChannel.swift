@@ -320,6 +320,18 @@ final class RoomChannel: PresenceService {
         ])
     }
 
+    func sendListening(at verse: VerseAddress?) async {
+        // Only from inside the book, where the others can see you are.
+        guard announcement != nil, let person else { return }
+        var payload: [String: Any] = ["personID": person.id.uuidString.lowercased()]
+        if let verse {
+            payload["book"] = verse.bookID
+            payload["chapter"] = verse.chapter
+            payload["verse"] = verse.verse
+        }
+        broadcast("listening", payload: payload)
+    }
+
     func announceChange() async {
         guard let roomID else { return }
         guard phase == .joined else {
@@ -762,6 +774,15 @@ final class RoomChannel: PresenceService {
             // Our own broadcasts do not come back (`self: false`), so this
             // is always someone else's news.
             continuation.yield(.roomChanged(roomID: roomID))
+        case "listening":
+            guard let from = (body["personID"] as? String).flatMap({ UUID(uuidString: $0) }), from != person?.id
+            else { return }
+            var place: VerseAddress?
+            if let book = body["book"] as? String, let chapter = body["chapter"] as? Int,
+               let verse = body["verse"] as? Int, chapter > 0, verse > 0 {
+                place = VerseAddress(bookID: book, chapter: chapter, verse: verse)
+            }
+            continuation.yield(.listening(personID: from, at: place))
         case "reading":
             // Taken apart defensively: anything missing or malformed is
             // dropped whole rather than guessed at.

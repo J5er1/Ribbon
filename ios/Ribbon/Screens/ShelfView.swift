@@ -193,18 +193,9 @@ struct EmberRecordScreen: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // The way back, pinned, in the room's own drawn chevron — the one
-            // pushed screen that still wore the system's bar and its glyph,
-            // where every other page the room pushes has this (A29).
-            HStack(spacing: 0) {
-                BackChevron { dismiss() }
-                Spacer()
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 52)
-
-            record
+        GeometryReader { outer in
+            record(safeTop: outer.safeAreaInsets.top)
+                .ignoresSafeArea(edges: .top)
         }
         .room()
         .toolbar(.hidden, for: .navigationBar)
@@ -215,47 +206,12 @@ struct EmberRecordScreen: View {
         .task(id: licensedAsk) { await bringLicensedChapters() }
     }
 
-    private var record: some View {
+    private func record(safeTop: CGFloat) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                VStack(spacing: 10) {
-                    EmberView(scale: reading.handiwork.scale, shape: EmberView.shape(of: reading.id))
-                        .scaleEffect(1.6)
-                        .padding(.top, 30)
-                        .padding(.bottom, 16)
-                    Text(book?.name ?? reading.bookID)
-                        .font(RibbonType.display(30))
-                        .foregroundStyle(Palette.text)
-                    SmallCaps(
-                        RibbonClock.emberRange(
-                            start: reading.startedAt,
-                            end: reading.finishedAt ?? reading.startedAt),
-                        size: 13)
-                    HStack(spacing: -6) {
-                        // Who read it, as portraits — and a portrait goes
-                        // to its person (S12), while the room is still
-                        // yours. A room you have left has no person screen
-                        // to go to (A67), so there the faces are only faces.
-                        let linked = model.room(reading.roomID) != nil
-                        ForEach(model.members(of: Room(id: reading.roomID, createdAt: .now))) { membership in
-                            let face = PortraitView(
-                                person: model.person(membership.personID),
-                                ink: membership.ink,
-                                size: 30,
-                                image: model.portrait(membership.personID))
-                            if linked {
-                                NavigationLink(value: PersonRoute(personID: membership.personID, roomID: reading.roomID)) {
-                                    face
-                                }
-                                .buttonStyle(.pressable)
-                            } else {
-                                face
-                            }
-                        }
-                    }
-                    .padding(.top, 6)
-                }
-                .frame(maxWidth: .infinity)
+                KeepsakeCloth(reading: reading, safeTop: safeTop) { dismiss() }
+                KeepsakePicture.Share(reading: reading, quote: highlights.first.flatMap { quotedText($0.range.start) })
+                    .padding(.horizontal, PageInk.margin)
 
                 if notes.isEmpty && highlights.isEmpty {
                     // A book with no notes — possible and not a failure.
@@ -268,6 +224,7 @@ struct EmberRecordScreen: View {
 
                 if !notes.isEmpty {
                     VStack(alignment: .leading, spacing: 16) {
+                        KeepsakeHeading(Copy.whatYouSaid)
                         ForEach(notes) { note in
                             EmberNoteRow(note: note, roomID: reading.roomID, onOpenVerse: onOpenVerse)
                         }
@@ -277,6 +234,7 @@ struct EmberRecordScreen: View {
 
                 if !highlights.isEmpty {
                     VStack(alignment: .leading, spacing: 14) {
+                        KeepsakeHeading(Copy.whatYouMarked)
                         ForEach(highlights) { highlight in
                             QuotedHighlight(
                                 highlight: highlight,
@@ -488,7 +446,8 @@ private struct QuotedHighlight: View {
         VStack(alignment: .leading, spacing: 4) {
             if let text {
                 Text(text)
-                    .font(RibbonType.scripture(15))
+                    .font(RibbonType.scripture(18))
+                    .lineSpacing(4)
                     .foregroundStyle(Palette.text)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -501,7 +460,7 @@ private struct QuotedHighlight: View {
                     .foregroundStyle(Palette.muted)
                     .transition(.opacity)
             }
-            SmallCaps(highlight.range.formatted, size: 11)
+            Text(highlight.range.formatted).font(RibbonType.ui(16)).foregroundStyle(PageInk.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())

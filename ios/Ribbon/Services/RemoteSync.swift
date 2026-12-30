@@ -46,6 +46,8 @@ struct RoomGraph {
     /// backend holds, or a query failed on the way. Local rows are pruned
     /// against a complete answer only (ledger A36): an empty list from a
     /// failed fetch is not "everything was deleted".
+    var exchanges: [RemoteSync.ExchangeRow] = []
+    var exchangesComplete = false
     var notesComplete = false
     var highlightsComplete = false
 }
@@ -234,6 +236,7 @@ final class RemoteSync {
                 "cardsOpen": room.cardsOpen,
                 "inTheBook": room.whenTheyOpenTheBook,
                 "thinkingOfYou": room.thinkingOfYou,
+                "readTonight": room.readTonight,
             ]
         }
         var arguments: [String: Any] = [
@@ -623,6 +626,40 @@ final class RemoteSync {
         }
     }
 
+    // MARK: - What passes between people (A77)
+
+    func push(exchange: Exchange) async throws {
+        try await withAuthRetry {
+            try await self.client.insert(
+                into: "exchanges", rows: [ExchangeRow(exchange)], ignoringDuplicates: true)
+        }
+    }
+
+    func deleteExchange(id: UUID) async throws {
+        try await withAuthRetry {
+            try await self.client.delete(
+                from: "exchanges",
+                query: [URLQueryItem(name: "id", value: "eq.\(id.uuidString.lowercased())")])
+        }
+    }
+
+    /// Whether the project has the table, asked the way the other new ones
+    /// are: a control is never there before it works.
+    func exchangesAreThere() async -> Bool? {
+        guard userID != nil else { return nil }
+        do {
+            _ = try await withAuthRetry {
+                try await self.client.select(
+                    [ExchangeRow].self, from: "exchanges", query: [URLQueryItem(name: "limit", value: "1")])
+            }
+            return true
+        } catch SupabaseError.http(let status, _) where (400..<500).contains(status) {
+            return false
+        } catch {
+            return nil
+        }
+    }
+
     /// The room's own question (A75), asked. False when someone in the room
     /// asked one at this chapter first: there is one of the room's at a
     /// time, and the server keeps it so.
@@ -937,6 +974,12 @@ final class RemoteSync {
                         value: "in.(\(roomIDs.map { $0.uuidString.lowercased() }.joined(separator: ",")))"),
                 ])
         }) ?? []
+        // New (A77): a project without the table answers nothing, and the
+        // rest of the pull is what it always was.
+        if let exchanges = try? await selectAll(ExchangeRow.self, from: "exchanges", where: "room_id", in: roomIDs) {
+            graph.exchanges = exchanges
+            graph.exchangesComplete = true
+        }
         let readingIDs = graph.readings.map(\.id)
         if readingIDs.isEmpty {
             graph.notesComplete = true
@@ -1320,6 +1363,55 @@ final class RemoteSync {
         var startWords: [Int]?
         var endWords: [Int]?
         var wordsSource: String?
+    }
+
+    /// Something said over the page (A77). A nil column is left out of the
+    /// row, and the server's is null.
+    struct ExchangeRow: Codable {
+        var id: UUID
+        var roomId: UUID
+        var readingId: UUID?
+        var kind: String
+        var about: UUID?
+        var personId: UUID
+        var toId: UUID?
+        var bookId: String?
+        var chapter: Int?
+        var verse: Int?
+        var body: String?
+        var word: GivenWord?
+        var at: Date?
+        var createdAt: Date
+
+        init(_ exchange: Exchange) {
+            id = exchange.id
+            roomId = exchange.roomID
+            readingId = exchange.readingID
+            kind = exchange.kind.rawValue
+            about = exchange.about
+            personId = exchange.personID
+            toId = exchange.toID
+            bookId = exchange.verse?.bookID
+            chapter = exchange.verse?.chapter
+            verse = exchange.verse?.verse
+            body = exchange.body
+            word = exchange.word
+            at = exchange.at
+            createdAt = exchange.createdAt
+        }
+
+        /// Nil for a kind a later build added: this one leaves it be.
+        var exchange: Exchange? {
+            guard let kind = ExchangeKind(rawValue: kind) else { return nil }
+            var place: VerseAddress?
+            if let bookId, let chapter, let verse {
+                place = VerseAddress(bookID: bookId, chapter: chapter, verse: verse)
+            }
+            return Exchange(
+                id: id, roomID: roomId, readingID: readingId, kind: kind, about: about,
+                personID: personId, toID: toId, verse: place, body: body, word: word, at: at,
+                createdAt: createdAt)
+        }
     }
 
     struct RibbonRow: Codable {

@@ -5324,6 +5324,42 @@ A75. **Cards the room writes (2026-10-cards; settles §16.4, amends §4.6).**
     question" over it in teal and the question written in, then the card
     open on a hairline and two answers by face.
 
+A77. **What passes between people over the page (2026-12-new-look; the
+      iPhone alone).** The owner, asked what would make reading together
+      better: *"I think a physical ribbon you can place on the book too and I
+      like them all we just have to keep the ui clean"*, and later *"Build it
+      into the app"*, choosing the new look with all of the new features for
+      the first release. So: me too, a reply, and "talk later" on a mark or a
+      note; Catch up; an evening asked for; something to pray for; a Hebrew
+      or Greek word kept or given; listening together; a ribbon laid by hand;
+      a finished book's keepsake page.
+      - One table, `exchanges`, for all of it, append-only: a change of mind
+        is another row, and only its author ever adds or removes one.
+      - Nothing says who has not answered. Whoever asked for an evening is
+        never told of a "not tonight", and the sheet says so.
+      - Every control waits for the project to have the table, as the card
+        ones did (A75): on a phone signed in to a project without it, none of
+        them is drawn. Catch up, listening, the laid ribbon and the keepsake
+        need no table.
+      - Listening streams nothing. Each phone speaks its own version with the
+        phone's own voice; what travels is the verse whoever started it has
+        come to. Taking turns reading aloud, which the prototype showed, is
+        not in this release.
+      - A ribbon laid by hand is held on the phone that laid it. The room's
+        ribbon is still one per book, last placed wins (A30), so the others
+        see it until somebody closes the book somewhere else.
+      - A highlight can be any ink in a room of any size: *"users also like
+        being able to highlight in any color"*. This ends the one ink per
+        person of §4.5 for highlights; a person's ribbon still has one.
+      - The Hebrew and Greek voices are the phone's modern ones, and the
+        "Hear" button is only there when the phone has one.
+      - **Swift alone.** *"Android is officially a second-class app."* The
+        rule that a behaviour is ported to both cores, and What's new to both
+        phones, is set aside for this release; `Exchanges.swift`, the release
+        entry, `CopyNewLook.swift` and `CopyExchanges.swift` are the list to
+        carry across. Android ignores rows it does not know and is sent no
+        push for them.
+
 ## iOS (phase four): the second pass
 
 Android took a design pass of its own (A18–A51) and the two platforms
@@ -6989,6 +7025,28 @@ I47. **The room's foot: the ribbon, your rooms and you, in reach (amends
     as it falls, and the room's ribbon swinging back out. Not seen: the question before a book goes on the shelf, an ember actually
     taken off, a real phone's tilt and shake, and the two new touches of
     the hand (a simulator has no haptics).
+
+I48. **The new look, "the open book" (2026-12-new-look).** The owner:
+      *"maybe need a new design language that actually allows us to have the
+      freedom to show things in a better way"*, keeping *"the logo name and
+      brand colors"* and the heading font. A book's own colour fills the top
+      of a screen, ribbons with the logo's tail hang from it, and the page
+      begins under the logo's wave.
+      - Four places at the foot: Home, Books, Saved, Together. This replaces
+        the room as the one permanent place (§6), and amends I45 to I47.
+      - Home opens the book touched last, where it opened the oldest.
+      - The choice of colour for a name went from Settings; the name takes
+        the ribbon's.
+      - Pulling at the fire on the room went with the room.
+      - The way out of the page is a chevron on the foot bar; the sweep up
+        from it, and the pull on the ribbon, work as they did.
+      - Tapping a highlight opens it, where a label used to come and go.
+      - People who already use Ribbon are shown round once, on a plain
+        launch, instead of What's new, and can see it again from Settings.
+      - The welcome photographs are licensed and the repository is public, so
+        they are never committed: a build fetches them from a private bucket
+        (`ios/ci_scripts/ci_post_clone.sh`). Without them the welcome stands
+        on its own colours.
 
 ## Licensed translations (decided: API.Bible)
 

@@ -714,3 +714,33 @@ Seen on a phone, both platforms, in a room of two:
   (they never did); look for the answer on the other phone once the card
   opens.
 
+## 13. The new look, and what passes between people — not yet applied
+
+(Section 12 is the live marks', in pull request 51.)
+
+By hand, in this order:
+
+1. Put the five welcome photographs in the `build-photos` bucket, and add
+   `BUILD_PHOTOS_KEY` to Xcode Cloud as a secret variable (and to GitHub's
+   Actions secrets, for the pictures CI takes). Then drop the temporary
+   policy: `drop policy if exists build_photos_write_once on storage.objects;`
+2. Apply `supabase/migrations/20261230210000_ribbon_what_passes_between.sql`.
+   Until it is, a signed-in phone draws none of the controls that need it.
+3. Deploy `supabase/functions/push`, which says the five new things.
+
+Seen on a real phone, in a room of two:
+
+- Hold a verse near the foot of the screen: the tools are taller than they
+  were. Can the verse still be seen, or be scrolled into view with it held?
+- Me too, reply and talk later on one phone appear on the other.
+- Catch up after the other has marked and written: each thing once, in
+  order, and gone from Home afterwards.
+- Ask for an evening; say yes on the other phone; both are reminded at the
+  hour. Say not tonight: the asker hears nothing.
+- Listen: the page keeps up with the voice; the other phone is offered it,
+  and stays in the same verse in another version. A call, headphones pulled
+  out, the phone locked.
+- Hear a word in Hebrew and in Greek.
+- Lay the ribbon, close the book, open it again: still there.
+- Save a finished book's picture to Photos.
+- Update from the App Store build: shown round once, everything still there.

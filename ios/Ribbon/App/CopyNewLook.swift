@@ -221,4 +221,31 @@ extension Copy {
     static let roundEnd = "That's all\nthat moved"
     static let roundEndBody = "You can see this again in Settings, under How to use Ribbon."
     static let done = "Done"
+
+    // MARK: What's new (A77)
+
+    static let whatsNewNewLookTitle = "A new look, and your ribbon in it"
+    static let whatsNewNewLookBody =
+        "Home is your open book, in the book's own colour, with your ribbon hanging in it. Tap the button, or pull the ribbon, and you're reading."
+    static let whatsNewSaidBackTitle = "Say something back"
+    static let whatsNewSaidBackBody =
+        "Tap a highlight or a note. Say me too, reply, or put it on your list to talk about later."
+    static let whatsNewCatchUpTitle = "Catch up, one thing at a time"
+    static let whatsNewCatchUpBody =
+        "When the others have been reading, Home has what they left for you. Go through it before you open the book."
+    static let whatsNewReadTonightTitle = "Read tonight, and pray for each other"
+    static let whatsNewReadTonightBody =
+        "Pick a time and ask. Your phone reminds you both. Under Together there's room for something to pray about."
+    static let whatsNewListenTogetherTitle = "Listen together"
+    static let whatsNewListenTogetherBody =
+        "Tap the headphones while you read. Anyone else in the book can listen along, each in their own version."
+    static let whatsNewGivenWordTitle = "Give a word"
+    static let whatsNewGivenWordBody =
+        "Open the Hebrew or Greek under a verse, tap a word to hear it, keep it, or give it to someone with a line of your own."
+    static let whatsNewLaidRibbonTitle = "Lay your ribbon where you like"
+    static let whatsNewLaidRibbonBody =
+        "Hold a verse and lay your ribbon there. It stays until you lift it."
+    static let whatsNewKeepsakeTitle = "A page for every finished book"
+    static let whatsNewKeepsakeBody =
+        "Its colour, both your ribbons, what you marked and what you said, and a picture of it to keep."
 }
