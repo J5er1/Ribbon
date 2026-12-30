@@ -49,6 +49,13 @@ struct OnboardingFlow: View {
             case .alone: Copy.withNobodyButton
             }
         }
+        var door: RoomDoor {
+            switch self {
+            case .one, .alone: .one
+            case .group: .ask
+            case .youth: .leader
+            }
+        }
         /// How many ribbons hang with yours, on its card.
         var others: Int {
             switch self {
@@ -460,7 +467,11 @@ struct OnboardingFlow: View {
             .transition(quick)
             .animation(RibbonMotion.arrive, value: chosen)
             .padding(.horizontal, PageInk.margin)
-            Bookplate(title: chosen.button) { go(chosen == .alone ? .begin : .them) }
+            Bookplate(title: chosen.button) {
+                // What the link will do follows from who it is for (A79).
+                if let room = model.currentRoom { model.setDoor(chosen.door, of: room) }
+                go(chosen == .alone ? .begin : .them)
+            }
                 .padding(.horizontal, PageInk.margin)
                 .padding(.top, 16)
                 .padding(.bottom, 8)
@@ -569,7 +580,20 @@ struct OnboardingFlow: View {
                         .font(RibbonType.ui(18))
                         .foregroundStyle(Palette.text.opacity(0.8))
                         .fixedSize(horizontal: false, vertical: true)
-                    if let invite {
+                    if let door = model.currentRoom?.door {
+                        Text(Copy.whatTheLinkDoes(door, asks: door != .one, alone: true))
+                            .font(RibbonType.ui(18))
+                            .foregroundStyle(Palette.text.opacity(0.8))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if missedLink {
+                        Text(Copy.linkNotReady)
+                            .font(RibbonType.ui(18))
+                            .foregroundStyle(Palette.text.opacity(0.8))
+                            .fixedSize(horizontal: false, vertical: true)
+                        OutlinePlate(title: Copy.tryAgain, action: mint)
+                    }
+                    if let invite, let room = model.currentRoom, model.linkIsReady(room) {
                         ShareLink(item: invite.url(), message: Text(message)) {
                             PlateWords(title: Copy.sendTheInvite)
                         }
@@ -587,12 +611,18 @@ struct OnboardingFlow: View {
     }
 
     @State private var sentIt = false
+    /// The backend has not heard what the link should do (A79).
+    @State private var missedLink = false
 
     private func mint() {
         guard let room = model.currentRoom else { return }
         let live = model.createInvite(for: room)
         invite = live
-        Task { try? await model.pushInvite(live, for: room) }
+        missedLink = false
+        Task {
+            try? await model.pushInvite(live, for: room)
+            missedLink = !model.linkIsReady(room)
+        }
     }
 
     // MARK: One thing to try

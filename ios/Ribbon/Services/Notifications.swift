@@ -19,6 +19,9 @@ enum NotificationKind: String, CaseIterable, Sendable {
     case inTheBook
     case thinkingOfYou
     case bookFinished
+    /// Someone joined, someone asked to, or you were let in (A79). Always
+    /// said: it is about who can read what you write.
+    case whoComesIn
 }
 
 /// Where a tapped notification lands. Carried in the notification's own
@@ -109,7 +112,7 @@ enum Notifications {
         case .cardsOpen: wanted = prefs.cardsOpen
         case .inTheBook: wanted = prefs.whenTheyOpenTheBook
         case .thinkingOfYou: wanted = prefs.thinkingOfYou
-        case .bookFinished: wanted = true
+        case .bookFinished, .whoComesIn: wanted = true
         }
         guard wanted else { return false }
         guard !settings.isQuiet(at: now) else { return false }
@@ -202,7 +205,7 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, @unc
               let room = (info["room"] as? String).flatMap(UUID.init(uuidString:))
         else { return [.banner, .sound] }
         switch kind {
-        case .notesLeft, .cardsOpen, .inTheBook:
+        case .notesLeft, .cardsOpen, .inTheBook, .whoComesIn:
             let visible = await MainActor.run { AppSession.model?.visibleRoomID }
             return room == visible ? [] : [.banner, .sound]
         case .thinkingOfYou, .bookFinished:

@@ -744,3 +744,29 @@ Seen on a real phone, in a room of two:
 - Lay the ribbon, close the book, open it again: still there.
 - Save a finished book's picture to Photos.
 - Update from the App Store build: shown round once, everything still there.
+
+## 14. Who a link lets in — not yet applied
+
+By hand, in this order, and all of it before the build goes out:
+
+1. The migration in section 13 first, then
+   `supabase/migrations/20261230230000_ribbon_who_a_link_lets_in.sql`. Until
+   it is applied, couples' links work as they did, and a new group's link
+   does not leave the phone.
+2. Deploy `supabase/functions/push`: the same deploy as section 13's.
+3. Deploy the web page. It works against either database.
+
+`supabase/tests/run.sh` tries every migration and these rules on a throwaway
+Postgres.
+
+Seen on two real phones:
+
+- A link for one person: the other joins, the first is told, and the row
+  "just joined" is on Together. The same link on a third phone has expired.
+- Remove them, both ways: they are out, and the link they used is dead. Their
+  phone may go on hearing the group's live line until its sign-in is next
+  renewed, within the hour; it can read nothing new from the database.
+- A small group: ask by the link, be let in, land in the group.
+- A youth group: a member who is not the leader sees no link and no asks.
+- Get a new link; the old one has expired.
+- The same asks in the browser, on a phone without the app.

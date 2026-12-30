@@ -33,6 +33,7 @@ struct NewLookVignette: View {
         case .givenWord: word
         case .laidRibbon: laid
         case .keepsake: keepsake
+        case .whoComesIn: whoComesIn
         default: book
         }
     }
@@ -144,6 +145,26 @@ struct NewLookVignette: View {
                 .offset(x: played ? 34 : 120, y: 2)
         }
         .clipped()
+    }
+
+    /// Two ribbons, and a third that waits short until it is let in.
+    private var whoComesIn: some View {
+        HStack(alignment: .top, spacing: 14) {
+            hanging(.indigo, 104, width: 26)
+            hanging(.rose, 88, width: 26)
+            hanging(.jade, played ? 96 : 26, width: 26).opacity(played ? 1 : 0.45)
+        }
+        .frame(height: 112, alignment: .top)
+        .overlay(alignment: .bottomTrailing) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(BookCloth.ink)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(Palette.chartreuse))
+                .scaleEffect(played ? 1 : 0.6)
+                .opacity(played ? 1 : 0)
+                .offset(x: 52, y: -4)
+        }
     }
 
     private var keepsake: some View {

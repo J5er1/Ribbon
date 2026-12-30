@@ -29,13 +29,32 @@ struct TogetherScreen: View {
                             }
                             .buttonStyle(.pressable)
                         }
+                        // Who came in on a link, said here as well as on the
+                        // lock screen, which may be turned off (A79).
+                        ForEach(model.newArrivals(in: room)) { arrival in
+                            NavigationLink(value: PersonRoute(personID: arrival.personID, roomID: room.id)) {
+                                PageRow(
+                                    Copy.justJoined(firstName(model.person(arrival.personID)?.name ?? Copy.someone)),
+                                    detail: Copy.justJoinedDetail
+                                ) { RowDisc(symbol: "person.badge.plus", color: Palette.text) }
+                            }
+                            .buttonStyle(.pressable)
+                        }
+                        ForEach(model.roomsYouWereLetInto) { there in
+                            Button { model.switchRoom(to: there.id) } label: {
+                                PageRow(Copy.youreIn(model.displayName(of: there)), detail: Copy.youreInDetail) {
+                                    RowDisc(symbol: "checkmark", color: Palette.chartreuse)
+                                }
+                            }
+                            .buttonStyle(.pressable)
+                        }
                         ForEach(model.members(of: room)) { member in
                             NavigationLink(value: PersonRoute(personID: member.personID, roomID: room.id)) {
                                 person(member)
                             }
                             .buttonStyle(.pressable)
                         }
-                        if !others.isEmpty, model.remote != nil, !model.isFull(room) {
+                        if !others.isEmpty, model.remote != nil, !model.isFull(room), model.mayLetIn(room) {
                             Button { inviting = true } label: {
                                 PageRow(Copy.inviteAnother) { RowDisc(symbol: "plus", color: PageInk.field, ink: Palette.text) }
                             }
@@ -97,7 +116,7 @@ struct TogetherScreen: View {
                     .foregroundStyle(BookCloth.quiet)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 8)
-                if model.remote != nil {
+                if model.remote != nil, model.mayLetIn(room) {
                     Bookplate(
                         title: model.hasLiveInvite(room) ? Copy.sendItAgainDetail : Copy.inviteAnother,
                         tone: .cloth) { inviting = true }

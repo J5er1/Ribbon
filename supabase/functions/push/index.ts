@@ -82,7 +82,8 @@ type Device = {
 
 type Message = {
   kind: "note" | "cards" | "finished" | "reading" | "left" | "thinking"
-    | "reply" | "word" | "prayer" | "tonight" | "yes";
+    | "reply" | "word" | "prayer" | "tonight" | "yes"
+    | "joined" | "asked" | "let_in";
   room: string;
   reading: string | null;
   actor: string | null;
@@ -108,6 +109,9 @@ const NOTIFY: Record<string, string> = {
   prayer: "notesLeft",
   tonight: "readTonight",
   yes: "readTonight",
+  joined: "whoComesIn",
+  asked: "whoComesIn",
+  let_in: "whoComesIn",
 };
 
 type Said = {
@@ -227,6 +231,32 @@ function say(m: Message): Said | null {
         destination: { kind: "room", room },
         collapse: `tonight.${short(room)}`,
         lifetime: 6 * 3600,
+        sound: true,
+      };
+    // Who comes in (A79). Nothing turns these off: it is about who can read
+    // what you write.
+    case "joined":
+      return {
+        title: `${who} joined`,
+        destination: { kind: "room", room },
+        collapse: `door.${short(room)}.${short(m.actor)}`,
+        lifetime: 86400 * 3,
+        sound: true,
+      };
+    case "asked":
+      return {
+        title: `${who} asked to join`,
+        destination: { kind: "room", room },
+        collapse: `door.${short(room)}.${short(m.actor)}`,
+        lifetime: 86400 * 3,
+        sound: true,
+      };
+    case "let_in":
+      return {
+        title: `${who} let you in`,
+        destination: { kind: "room", room },
+        collapse: `letin.${short(room)}`,
+        lifetime: 86400 * 3,
         sound: true,
       };
     default:

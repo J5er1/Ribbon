@@ -19,6 +19,13 @@ struct InvitePreview: Decodable {
     var roomName: String?
     var expired: Bool
     var full: Bool
+    /// Whether using it asks rather than joins (A79). Nil, as each of these
+    /// is, from a project without `invite_details`.
+    var asks: Bool?
+    /// You have asked already, and nobody has answered.
+    var asked: Bool?
+    /// You are in it.
+    var member: Bool?
 }
 
 /// The complete graph of rooms and reading content, as pulled from the backend.
@@ -203,21 +210,93 @@ final class RemoteSync {
     // MARK: - Invites and joining (S16)
 
     func invitePreview(token: UUID) async throws -> InvitePreview? {
+        let body = ["invite_token": token.uuidString.lowercased()]
+        do {
+            // Signed in, it can also say that you are in it, or have asked.
+            var data: Data?
+            if isSignedIn {
+                data = try? await withAuthRetry { try await self.client.rpc("invite_details", body: body) }
+            }
+            if data == nil { data = try await client.rpcAnon("invite_details", body: body) }
+            guard let data, String(decoding: data, as: UTF8.self) != "null" else { return nil }
+            return try SupabaseClient.decoder.decode(InvitePreview.self, from: data)
+        } catch SupabaseError.http(404, _) {
+            // A project from before A79.
+        }
         let data = try await client.rpcAnon(
             "invite_preview", body: ["invite_token": token.uuidString.lowercased()])
         let rows = try SupabaseClient.decoder.decode([InvitePreview].self, from: data)
         return rows.first
     }
 
-    /// Joins the invite's room; returns its id. The database enforces
-    /// expiry and the six-person ceiling.
-    func acceptInvite(token: UUID) async throws -> UUID {
-        let data = try await withAuthRetry {
-            try await self.client.rpc(
-                "accept_invite", body: ["invite_token": token.uuidString.lowercased()])
-        }
-        return try JSONDecoder().decode(UUID.self, from: data)
+    /// What using a link came to: the room, and whether you are in it or
+    /// have asked to be.
+    struct UsedInvite: Decodable {
+        var roomId: UUID
+        var joined: Bool
     }
+
+    /// Joins the invite's room, or asks into it (A79). The database decides
+    /// which, and enforces expiry and the ceiling.
+    func useInvite(token: UUID) async throws -> UsedInvite {
+        let body = ["invite_token": token.uuidString.lowercased()]
+        do {
+            let data = try await withAuthRetry { try await self.client.rpc("use_invite", body: body) }
+            return try SupabaseClient.decoder.decode(UsedInvite.self, from: data)
+        } catch SupabaseError.http(404, _) {
+            // A project from before A79, where every link joins.
+            let data = try await withAuthRetry { try await self.client.rpc("accept_invite", body: body) }
+            return UsedInvite(roomId: try JSONDecoder().decode(UUID.self, from: data), joined: true)
+        }
+    }
+
+    // MARK: - Who a link lets in (A79)
+
+    /// How a room's link lets people in. Its keeper's to say.
+    func setDoor(_ door: RoomDoor, of room: UUID) async throws {
+        _ = try await withAuthRetry {
+            try await self.client.rpc(
+                "set_door", body: ["target_room": room.uuidString.lowercased(), "new_door": door.rawValue])
+        }
+    }
+
+    /// Ends every link into the room. The next one is minted here, as ever.
+    func endLinks(into room: UUID) async throws {
+        _ = try await withAuthRetry {
+            try await self.client.rpc("renew_invite", body: ["target_room": room.uuidString.lowercased()])
+        }
+    }
+
+    /// Takes someone out of the room, and what they left there if asked.
+    /// Its links end with it.
+    func remove(person: UUID, from room: UUID, andWhatTheyLeft: Bool) async throws {
+        let body = try JSONSerialization.data(withJSONObject: [
+            "target_room": room.uuidString.lowercased(),
+            "person": person.uuidString.lowercased(),
+            "and_what_they_left": andWhatTheyLeft,
+        ] as [String: Any])
+        _ = try await withAuthRetry { try await self.client.rpc("remove_from_room", json: body) }
+    }
+
+    /// Whether the project knows about doors, asked the way the other new
+    /// ones are: a control is never there before it works.
+    func doorsAreThere() async -> Bool? {
+        guard userID != nil else { return nil }
+        do {
+            _ = try await withAuthRetry {
+                try await self.client.select(
+                    [DoorRow].self, from: "rooms",
+                    query: [URLQueryItem(name: "select", value: "door"), URLQueryItem(name: "limit", value: "1")])
+            }
+            return true
+        } catch SupabaseError.http(let status, _) where (400..<500).contains(status) {
+            return false
+        } catch {
+            return nil
+        }
+    }
+
+    private struct DoorRow: Decodable { var door: String }
 
     // MARK: - Push notifications (S19)
 
@@ -1262,6 +1341,10 @@ final class RemoteSync {
         /// When the room closed (A73). Read, never sent: only `close_room`
         /// closes a room.
         var closedAt: Date? = nil
+        /// How its link lets people in, and who leads it (A79). Read, never
+        /// sent: see `setDoor(_:of:)`.
+        var door: String? = nil
+        var leaderId: UUID? = nil
     }
 
     struct MembershipRow: Codable {

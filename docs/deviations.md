@@ -5367,6 +5367,37 @@ A78. **The iPhone's lines, as far apart as they were meant to be
       `extraLeading` now divide the face's whole line out, in both cores; the
       slider, its places and what it saves are as they were.
 
+A79. **Who a link lets in (2026-12-new-look).** The owner: "What's stopping
+      people from just stealing people's invite links?" Nothing was. A link
+      seated anyone who had it, up to twelve, for thirty days; nobody was
+      told, and nobody could be taken out. The owner said yes to mending it
+      for this release. So a room has a *door*, chosen when it is made by
+      saying who it is for.
+      - **One person** (`one`): the link seats the first to use it and is
+        spent. Once there are two, any further link asks. Every room from
+        before this has this door, so a couple joins as they always did.
+      - **A small group** (`ask`): the link asks, and anyone inside answers,
+        on the tile that already answers those who find a room (A72).
+      - **A youth group** (`leader`): the link asks, and only the leader sees
+        it, sees who is asking, and answers. Such a room can't be found.
+      Whoever has been in a room longest, or its leader, can take somebody
+      out, with what they left or without it. "Get a new link" ends the old
+      ones, and so does taking someone out or the sender's leaving. Joining, asking
+      and being let in are told on the lock screen with no switch, because
+      they are about who can read what you write, and the first is a row on
+      Together too, for a phone that says nothing on its lock screen.
+      The database holds all of it (`20261230230000`); `RoomDoor` in the core
+      says the same thing so that a screen can say it first. A group's link
+      does not leave the phone until the backend has heard its door. The same
+      migration closes a hole of its own: a room everybody had left could be
+      seen, and sat down in, by anyone signed in.
+      This departs from the book's S16, where a link always joins. An app from
+      before it still joins a couple; for a third person it says the invite
+      has expired. A leader who leaves leaves a room nobody can be let into:
+      handing it over is not built. iPhone, the web page and the Swift core
+      only, as A77 is; `RoomDoor`, its tests and `CopyInvites.swift` are the
+      list for Android.
+
 ## iOS (phase four): the second pass
 
 Android took a design pass of its own (A18–A51) and the two platforms

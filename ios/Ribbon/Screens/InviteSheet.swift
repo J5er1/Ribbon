@@ -13,6 +13,12 @@ struct InviteSheet: View {
 
     @State private var invite: Invite?
     @State private var sent = false
+    /// The link could not be made ready: the backend has not heard what it
+    /// should do (A79).
+    @State private var missed = false
+    @State private var renewing = false
+    /// What came of asking for a new link.
+    @State private var renewed: String?
 
     var body: some View {
         let needsAccount = model.remote != nil && !model.isSignedIn
@@ -28,6 +34,8 @@ struct InviteSheet: View {
                     .accessibilityAddTraits(.isHeader)
                 if model.isFull(room) {
                     said(Copy.roomHoldsTwelve)
+                } else if !model.mayLetIn(room) {
+                    said(Copy.letsPeopleIn(leader))
                 } else if needsAccount {
                     // The account happens here, at the moment it is needed,
                     // never as a wall at launch (§6.1, §6.10).
@@ -45,8 +53,8 @@ struct InviteSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(ink.color, in: UnevenRoundedRectangle(
                         topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 4, topTrailingRadius: 20, style: .continuous))
-                    said(Copy.dontWait(nil))
-                    if let invite {
+                    said(linkDoes)
+                    if let invite, model.linkIsReady(room) {
                         ShareLink(item: invite.url(), message: Text(message)) {
                             PlateWords(title: Copy.sendTheInvite)
                         }
@@ -58,7 +66,17 @@ struct InviteSheet: View {
                             model.inviteWasHandedOut(invite)
                             sent = true
                         })
+                    } else if missed {
+                        said(Copy.linkNotReady)
+                        OutlinePlate(title: Copy.tryAgain) { mint() }
                     }
+                    // The way back from a link that went somewhere it was
+                    // not meant to (A79).
+                    if model.serverDoors, model.hasLiveInvite(room) {
+                        OutlinePlate(title: Copy.getANewLink) { renew() }
+                            .disabled(renewing)
+                    }
+                    if let renewed { said(renewed).transition(.opacity) }
                 }
                 PlainPlate(title: sent || model.isFull(room) ? Copy.done : Copy.doThisLater) { dismiss() }
             }
@@ -73,7 +91,17 @@ struct InviteSheet: View {
         .presentationBackground(PageInk.raised)
         .presentationDetents([.fraction(0.72), .large])
         .presentationCornerRadius(RibbonShape.group)
-        .task(id: room.id) { if !model.isFull(room) { mint() } }
+        .animation(RibbonMotion.arrive, value: renewed)
+        .task(id: room.id) { if !model.isFull(room), model.mayLetIn(room) { mint() } }
+    }
+
+    private var leader: String? {
+        room.leaderID.flatMap { model.person($0) }.map { firstName($0.name) }
+    }
+
+    private var linkDoes: String {
+        let here = model.members(of: room).count
+        return Copy.whatTheLinkDoes(room.door, asks: room.door.asks(members: here), alone: here < 2)
     }
 
     private func said(_ words: String) -> some View {
@@ -88,7 +116,26 @@ struct InviteSheet: View {
     private func mint() {
         let live = model.createInvite(for: room)
         invite = live
-        Task { try? await model.pushInvite(live, for: room) }
+        missed = false
+        Task {
+            try? await model.pushInvite(live, for: room)
+            missed = !model.linkIsReady(room)
+        }
+    }
+
+    private func renew() {
+        renewing = true
+        renewed = nil
+        Task {
+            defer { renewing = false }
+            do {
+                invite = try await model.renewInvite(for: room)
+                sent = false
+                renewed = Copy.oldLinkIsDead
+            } catch {
+                renewed = Copy.serverUnreachable
+            }
+        }
     }
 }
 
@@ -99,6 +146,7 @@ struct NewRoomSheet: View {
     var onCreated: (Room) -> Void
 
     @State private var name = ""
+    @State private var door = RoomDoor.one
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -116,6 +164,19 @@ struct NewRoomSheet: View {
                     .padding(.top, 8)
                 NameField(name: $name, prompt: Copy.groupName, focused: $focused, onSubmit: make)
                     .padding(.top, 20)
+                // What its link will do, chosen while there is nobody in it
+                // to be surprised (A79).
+                Text(Copy.whoIsItFor)
+                    .font(RibbonType.displayMedium(22))
+                    .foregroundStyle(Palette.text)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 28)
+                VStack(alignment: .leading, spacing: 0) {
+                    choice(.one, Copy.withOne, Copy.forOneDetail)
+                    choice(.ask, Copy.withGroup, Copy.forGroupDetail)
+                    choice(.leader, Copy.withYouth, Copy.forYouthDetail)
+                }
+                .padding(.top, 4)
                 Bookplate(title: Copy.startARoomControl, action: make).padding(.top, 20)
                 PlainPlate(title: Copy.neverMind) { dismiss() }.padding(.top, 4)
             }
@@ -125,15 +186,31 @@ struct NewRoomSheet: View {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
         .presentationBackground(PageInk.raised)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationCornerRadius(RibbonShape.group)
+    }
+
+    private func choice(_ one: RoomDoor, _ title: String, _ detail: String) -> some View {
+        Button { door = one } label: {
+            HStack(spacing: 14) {
+                PageRow(title, detail: detail, leads: false)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Palette.chartreuse)
+                    .opacity(door == one ? 1 : 0)
+            }
+        }
+        .buttonStyle(.pressable)
+        .accessibilityAddTraits(door == one ? [.isSelected] : [])
     }
 
     private func make() {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         let room = model.createRoom(named: trimmed.isEmpty ? nil : trimmed)
+        model.setDoor(door, of: room)
         dismiss()
-        onCreated(room)
+        onCreated(model.room(room.id) ?? room)
     }
 }

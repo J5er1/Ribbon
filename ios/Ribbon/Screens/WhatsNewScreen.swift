@@ -291,6 +291,7 @@ private struct WhatsNewItemView: View {
         case .givenWord: NewLookVignette(item: .givenWord, startsAfter: startsAfter)
         case .laidRibbon: NewLookVignette(item: .laidRibbon, startsAfter: startsAfter)
         case .keepsake: NewLookVignette(item: .keepsake, startsAfter: startsAfter)
+        case .whoComesIn: NewLookVignette(item: .whoComesIn, startsAfter: startsAfter)
         }
     }
 
@@ -329,6 +330,7 @@ private struct WhatsNewItemView: View {
         case .givenWord: return Copy.whatsNewGivenWordTitle
         case .laidRibbon: return Copy.whatsNewLaidRibbonTitle
         case .keepsake: return Copy.whatsNewKeepsakeTitle
+        case .whoComesIn: return Copy.whatsNewWhoComesInTitle
         }
     }
 
@@ -367,6 +369,7 @@ private struct WhatsNewItemView: View {
         case .givenWord: return Copy.whatsNewGivenWordBody
         case .laidRibbon: return Copy.whatsNewLaidRibbonBody
         case .keepsake: return Copy.whatsNewKeepsakeBody
+        case .whoComesIn: return Copy.whatsNewWhoComesInBody
         }
     }
 }

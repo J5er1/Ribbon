@@ -99,6 +99,8 @@ public enum WhatsNewItem: String, Codable, Hashable, Sendable, CaseIterable {
     case laidRibbon
     /// A finished book's page, and a picture of it (A77).
     case keepsake
+    /// A link lets in one person, or asks; and someone can be taken out (A79).
+    case whoComesIn
 }
 
 /// A release worth telling someone about. The id is a name, not a version
@@ -125,7 +127,7 @@ public enum WhatsNew {
     public static let releases: [WhatsNewRelease] = [
         WhatsNewRelease(
             id: "2026-12-new-look", released: "2026-12-30",
-            items: [.newLook, .saidBack, .catchUp, .readTonight, .listenTogether, .givenWord, .laidRibbon, .keepsake]),
+            items: [.newLook, .saidBack, .catchUp, .readTonight, .listenTogether, .givenWord, .laidRibbon, .keepsake, .whoComesIn]),
         WhatsNewRelease(
             id: "2026-10-cards", released: "2026-10-18",
             items: [.askTheRoom]),

@@ -135,6 +135,18 @@ struct AppState: Codable {
     /// the book does not carry it on.
     var laidRibbons: [UUID: VerseAddress] = [:]
 
+    /// Rooms whose door (A79) was chosen here and the backend has not heard
+    /// of. Until it has, no link into them leaves this phone.
+    var doorsNotYetSet: Set<UUID> = []
+    /// Rooms you have asked into by a link and are not in yet.
+    var waitingOn: Set<UUID> = []
+    /// Rooms you have been let into and not looked at yet.
+    var newlyIn: [UUID] = []
+    /// The people whose arrival you have looked at, by membership.
+    var arrivalsSeen: Set<UUID> = []
+    /// Asks this phone has already said something about, by `Knock.id`.
+    var asksTold: Set<String> = []
+
     enum CodingKeys: String, CodingKey {
         case me, people, rooms, memberships, readings, notes, highlights, quietDays, positions, ribbons, cards, invites, currentRoomID, settings, hasSeenMarginHint, hasPulledTheFire, hasAskedAboutNotifications, portraitETags, notifiedThrough, invitesNotYetPushed, invitesHandedOut
         case pendingRoomPushes, pendingNoteDeletes, pendingNotePushes, pendingHighlightDeletes, unsaid
@@ -143,6 +155,7 @@ struct AppState: Codable {
         case beingFound, blockedNames, closedRooms
         case nameColour
         case exchanges, pendingExchangeDeletes, caughtUp, laidRibbons
+        case doorsNotYetSet, waitingOn, newlyIn, arrivalsSeen, asksTold
     }
 
     init() {}
@@ -190,6 +203,11 @@ struct AppState: Codable {
         pendingExchangeDeletes = (try? container.decodeIfPresent(Set<UUID>.self, forKey: .pendingExchangeDeletes)) ?? []
         caughtUp = (try? container.decodeIfPresent([UUID: Date].self, forKey: .caughtUp)) ?? [:]
         laidRibbons = (try? container.decodeIfPresent([UUID: VerseAddress].self, forKey: .laidRibbons)) ?? [:]
+        doorsNotYetSet = (try? container.decodeIfPresent(Set<UUID>.self, forKey: .doorsNotYetSet)) ?? []
+        waitingOn = (try? container.decodeIfPresent(Set<UUID>.self, forKey: .waitingOn)) ?? []
+        newlyIn = (try? container.decodeIfPresent([UUID].self, forKey: .newlyIn)) ?? []
+        arrivalsSeen = (try? container.decodeIfPresent(Set<UUID>.self, forKey: .arrivalsSeen)) ?? []
+        asksTold = (try? container.decodeIfPresent(Set<String>.self, forKey: .asksTold)) ?? []
     }
 }
 

@@ -175,7 +175,7 @@ extension Copy {
     static let withGroupBody = "Up to twelve of you in one Bible, each with a ribbon of your own."
     static let withGroupButton = "Read with a small group"
     static let withYouth = "A youth group"
-    static let withYouthBody = "One link for everyone. Highlights and notes land where you all can see."
+    static let withYouthBody = "One link for everyone, and you let each person in. You all see each other's highlights and notes."
     static let withYouthButton = "Read with a youth group"
     static let withNobody = "On my own"
     static let withNobodyBody = "Your own place and your own notes. You can ask someone in any time."

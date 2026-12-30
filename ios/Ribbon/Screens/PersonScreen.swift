@@ -18,6 +18,9 @@ struct PersonScreen: View {
     private enum Leaving { case confirm, notes }
     @State private var leaving: Leaving?
     @State private var showInkPicker = false
+    @State private var removal: ConfirmState?
+    @State private var removing = false
+    @State private var refusal: String?
 
     private var person: Person? { model.person(personID) }
     private var isMe: Bool { personID == model.me?.id }
@@ -75,10 +78,31 @@ struct PersonScreen: View {
                 if isMe {
                     OutlinePlate(title: Copy.leaveThisRoom, destructive: true) { leaving = .confirm }
                         .padding(.top, 48)
+                } else if model.mayRemove(personID, from: room) {
+                    // Whoever keeps the room can take somebody out (A79).
+                    let name = firstName(person?.name ?? Copy.someone)
+                    OutlinePlate(title: Copy.remove(name), destructive: true) {
+                        removal = ConfirmState(question: Copy.removeQuestion(name), choices: [
+                            ConfirmChoice(Copy.removeKeepingNotes, destructive: true) { remove(andWhatTheyLeft: false) },
+                            ConfirmChoice(Copy.removeAndNotes, destructive: true) { remove(andWhatTheyLeft: true) },
+                        ])
+                    }
+                    .disabled(removing)
+                    .confirm($removal, dismissTitle: Copy.neverMind)
+                    .padding(.top, 48)
+                    if let refusal {
+                        Text(refusal)
+                            .font(RibbonType.ui(16))
+                            .foregroundStyle(PageInk.muted)
+                            .padding(.top, 12)
+                    }
                 }
             }
         }
         .confirm(leaveDialog)
+        // Looked at: their arrival is not news any more. On the way out, so
+        // that the row that led here is not gone while it is being left.
+        .onDisappear { model.sawArrive(personID, in: room) }
         .sheet(isPresented: $showInkPicker) {
             InkPickerSheet(room: room)
         }
@@ -104,6 +128,20 @@ struct PersonScreen: View {
                 }
             },
             set: { if $0 == nil { leaving = nil } })
+    }
+
+    private func remove(andWhatTheyLeft: Bool) {
+        removing = true
+        refusal = nil
+        Task {
+            defer { removing = false }
+            do {
+                try await model.remove(personID, from: room, andWhatTheyLeft: andWhatTheyLeft)
+                dismiss()
+            } catch {
+                refusal = Copy.serverUnreachable
+            }
+        }
     }
 
     private func leave(keepNotes: Bool) {

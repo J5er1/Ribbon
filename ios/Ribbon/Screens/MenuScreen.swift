@@ -251,7 +251,7 @@ private struct RoomMenuScreen: View {
     /// its name; what it asks of you; how it is set; and the ways out.
     var body: some View {
         let alone = model.members(of: room).count < 2
-        let canInvite = model.remote != nil && !model.isFull(room)
+        let canInvite = model.remote != nil && !model.isFull(room) && model.mayLetIn(room)
         GeometryReader { outer in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -288,6 +288,11 @@ private struct RoomMenuScreen: View {
                             } else if model.isFull(room) {
                                 // S15's full state, said where the invite was.
                                 PageRow(Copy.roomHoldsTwelve, leads: false)
+                            } else if model.remote != nil, !model.mayLetIn(room) {
+                                // A youth group's door is its leader's (A79).
+                                PageRow(
+                                    Copy.letsPeopleIn(room.leaderID.flatMap { model.person($0) }.map { firstName($0.name) }),
+                                    leads: false)
                             }
                             // Ink is who you are from three people up (§4.5).
                             if model.inkIsIdentity(in: room), let ink = model.myMembership(in: room)?.ink {
@@ -403,7 +408,8 @@ private struct RoomLines: View {
             }
             // Being found (A72): your yes, and the room's line for the
             // people who find it. Who has not said yes is never named.
-            if model.discoveryAvailable {
+            // A youth group is never found: it is its leader's to fill (A79).
+            if model.discoveryAvailable, room.door != .leader {
                 SettingSwitch(Copy.letThisRoomBeFound, subtitle: opennessLine, isOn: Binding(
                     get: { model.myMembership(in: room)?.wouldOpen ?? false },
                     set: { model.setWouldOpen($0, in: room) }))

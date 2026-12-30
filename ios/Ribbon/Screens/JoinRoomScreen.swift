@@ -31,6 +31,8 @@ struct JoinFlow: View {
         /// this screen does not get its own.
         case signIn
         case joining
+        /// The link asks (A79), and they have been asked.
+        case asked
         case dead(String)   // expired, full, unreachable — the line to show
     }
 
@@ -107,6 +109,17 @@ struct JoinFlow: View {
             signInStep
         case .joining:
             title(Copy.joining)
+        case .asked:
+            VStack(alignment: .leading, spacing: 0) {
+                title(Copy.youveAsked)
+                said(Copy.youveAskedBody(preview?.inviterName.flatMap { $0.isEmpty ? nil : firstName($0) }))
+                    .padding(.top, 8)
+                WayInButton(title: onStartInstead == nil ? Copy.done : Copy.readMeanwhile) {
+                    settled()
+                    onDone()
+                }
+                    .padding(.top, 28)
+            }
         case .dead(let line):
             VStack(alignment: .leading, spacing: 24) {
                 title(line)
@@ -138,13 +151,16 @@ struct JoinFlow: View {
 
     private var previewStep: some View {
         VStack(alignment: .leading, spacing: 0) {
-            title(inviteLine)
+            title(preview?.member == true ? Copy.alreadyInIt : inviteLine)
             if let roomName = preview?.roomName, !roomName.isEmpty {
                 said(roomName).padding(.top, 6)
             }
-            WayInButton(title: Copy.join) { advanceFromPreview() }
+            if preview?.asks == true {
+                said(Copy.theyLetYouIn).padding(.top, 8)
+            }
+            WayInButton(title: wayIn) { advanceFromPreview() }
                 .padding(.top, 28)
-            if let me = model.me, !asSomeoneElse {
+            if let me = model.me, !asSomeoneElse, preview?.member != true {
                 // Joining as the person this phone already is (A37): the
                 // name is stated and can be declined, never re-asked.
                 said(Copy.joiningAs(me.name)).padding(.top, 20)
@@ -158,6 +174,11 @@ struct JoinFlow: View {
                 QuietControl(title: Copy.startARoomInstead, action: onStartInstead)
             }
         }
+    }
+
+    private var wayIn: String {
+        if preview?.member == true { return Copy.openIt }
+        return preview?.asks == true ? Copy.askToJoin : Copy.join
     }
 
     private var inviteLine: String {
@@ -238,6 +259,9 @@ struct JoinFlow: View {
                         phase = .dead(Copy.inviteExpired)
                     } else if found.full {
                         phase = .dead(Copy.roomFullForJoiner)
+                    } else if found.asked == true {
+                        // Asked before, and nobody has answered yet.
+                        withAnimation(RibbonMotion.arrive) { phase = .asked }
                     } else {
                         withAnimation(RibbonMotion.arrive) { phase = .preview }
                     }
@@ -300,7 +324,12 @@ struct JoinFlow: View {
                 // link tapped while this join was in flight has already
                 // replaced it, and clearing that would throw away an invite
                 // nobody has answered yet.
-                if model.pendingInvite?.token == token { model.pendingInvite = nil }
+                guard let roomID else {
+                    // Still up: what it says next is what they came to hear.
+                    withAnimation(RibbonMotion.settle) { phase = .asked }
+                    return
+                }
+                settled()
                 guard !wasSetDown else { return }
                 model.switchRoom(to: roomID)
                 onDone()
@@ -314,6 +343,13 @@ struct JoinFlow: View {
                 phase = .dead(deadLine(for: error))
             }
         }
+    }
+
+    /// The invite is answered, and is not offered again. Presented over
+    /// the room, this is also what puts the sheet away, so an ask says it
+    /// only once it has been read.
+    private func settled() {
+        if model.pendingInvite?.token == token { model.pendingInvite = nil }
     }
 
     /// The database names what happened; the screen says it plainly.

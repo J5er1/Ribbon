@@ -659,6 +659,7 @@ final class AppModel {
 
     func switchRoom(to roomID: UUID) {
         state.currentRoomID = roomID
+        state.newlyIn.removeAll { $0 == roomID }
         followingPersonID = nil
         presentPeople = []
         forgetWhereTheyRead()
@@ -690,6 +691,9 @@ final class AppModel {
         if let membership = myMembership(in: room) {
             try await remote.push(membership: membership)
         }
+        // The door before the link (A79): a group's link that arrived first
+        // would seat whoever used it.
+        try await sayDoor(of: room.id, on: remote)
         // Only ever my own. `invites_update` is the creator's, so pushing a
         // link somebody else minted is a 403 — and pointless besides: it is
         // here because the pull brought it back from the row it already has.
@@ -2013,6 +2017,142 @@ final class AppModel {
         RoomWatch.stop()
     }
 
+    // MARK: - Who a link lets in (A79)
+
+    /// Whether the project has doors, asked on each refresh until it does.
+    private(set) var serverDoors = false
+    /// The people let in from this phone, whose arrival is no news to it.
+    @ObservationIgnored private var letInHere: Set<UUID> = []
+
+    /// How a room's link lets people in, said while it is still only yours.
+    /// It goes up with the first link, and before it.
+    func setDoor(_ door: RoomDoor, of room: Room) {
+        guard let me = state.me, members(of: room).count <= 1,
+              let i = state.rooms.firstIndex(where: { $0.id == room.id }), state.rooms[i].door != door
+        else { return }
+        state.rooms[i].door = door
+        state.rooms[i].leaderID = door == .leader ? me.id : nil
+        state.doorsNotYetSet.insert(room.id)
+        persist()
+    }
+
+    /// The door, said to the backend if it has not heard it. Throws when it
+    /// could not be, so that no link follows it.
+    private func sayDoor(of roomID: UUID, on remote: RemoteSync) async throws {
+        guard state.doorsNotYetSet.contains(roomID),
+              let door = state.rooms.first(where: { $0.id == roomID })?.door
+        else { return }
+        do {
+            try await remote.setDoor(door, of: roomID)
+        } catch SupabaseError.http(404, _) where door == .one {
+            // A project without doors: this is what every link does there.
+        } catch SupabaseError.http(_, let body) where body.contains("not_yours") {
+            // Somebody was here before you, and the next pull says how it is.
+        }
+        guard state.rooms.first(where: { $0.id == roomID })?.door == door else { return }
+        state.doorsNotYetSet.remove(roomID)
+        persist()
+    }
+
+    /// Whether a link into this room can leave the phone: not before the
+    /// backend knows what the link should do.
+    func linkIsReady(_ room: Room) -> Bool {
+        remote == nil || !state.doorsNotYetSet.contains(room.id)
+    }
+
+    /// Whether you hand out the link here, and answer those who ask.
+    func mayLetIn(_ room: Room) -> Bool {
+        guard let me = state.me else { return false }
+        return RoomDoor.mayLetIn(me.id, to: room, members: members(of: room))
+    }
+
+    func mayRemove(_ person: UUID, from room: Room) -> Bool {
+        guard serverDoors, let me = state.me else { return false }
+        return RoomDoor.mayRemove(person, by: me.id, from: room, members: members(of: room))
+    }
+
+    /// A new link, and every one before it ended.
+    func renewInvite(for room: Room) async throws -> Invite {
+        guard let remote, remote.isSignedIn else { throw SupabaseError.notSignedIn }
+        try await remote.endLinks(into: room.id)
+        linksEnded(into: room.id)
+        return createInvite(for: room)
+    }
+
+    private func linksEnded(into roomID: UUID) {
+        let now = Date()
+        for i in state.invites.indices where state.invites[i].roomID == roomID && state.invites[i].expiresAt > now {
+            let ended = state.invites[i].id
+            state.invites[i].expiresAt = now
+            state.invitesNotYetPushed.remove(ended)
+        }
+        persist()
+    }
+
+    /// Taking someone out: the wrong person used the link, or it is time.
+    /// The links end with it, or they would be back in a minute.
+    func remove(_ person: UUID, from room: Room, andWhatTheyLeft: Bool) async throws {
+        guard let remote, remote.isSignedIn else { throw SupabaseError.notSignedIn }
+        try await remote.remove(person: person, from: room.id, andWhatTheyLeft: andWhatTheyLeft)
+        state.memberships.removeAll { $0.roomID == room.id && $0.personID == person }
+        linksEnded(into: room.id)
+        await presence.announceChange()
+        await refreshFromRemote()
+    }
+
+    /// Who has arrived lately and you have not looked at, where the room is
+    /// yours to keep.
+    func newArrivals(in room: Room, now: Date = Date()) -> [Membership] {
+        let members = members(of: room)
+        return members.filter {
+            mayRemove($0.personID, from: room) && !state.arrivalsSeen.contains($0.id)
+                && now.timeIntervalSince($0.joinedAt) < 3 * 24 * 60 * 60
+        }
+    }
+
+    func sawArrive(_ person: UUID, in room: Room) {
+        guard let membership = membership(of: person, in: room.id),
+              !state.arrivalsSeen.contains(membership.id)
+        else { return }
+        state.arrivalsSeen.insert(membership.id)
+        persist()
+    }
+
+    /// Rooms you asked into and are in now, besides the one on screen.
+    var roomsYouWereLetInto: [Room] {
+        state.newlyIn.compactMap { room($0) }.filter { $0.id != currentRoom?.id }
+    }
+
+    /// Someone who came for a group, and has nothing of their own open,
+    /// lands in it.
+    private func landWhereYouWereLetIn() {
+        guard let there = roomsYouWereLetInto.first else { return }
+        if let here = currentRoom {
+            guard members(of: here).count <= 1, !state.readings.contains(where: { $0.roomID == here.id }) else { return }
+        }
+        switchRoom(to: there.id)
+    }
+
+    /// What a merge says about who comes in. Not measured by the watermark,
+    /// which is the newest note's: the first person to join a room usually
+    /// arrives before there is one.
+    private func whoCameIn(since before: AppState, into landed: inout Arrivals) {
+        landed.letIn = state.newlyIn.filter { !before.newlyIn.contains($0) }
+        // A link seats somebody only beside one person. Anyone after that
+        // was let in, by somebody who knows.
+        for room in before.rooms {
+            let were = before.memberships.filter { $0.roomID == room.id }
+            guard were.count == 1, were[0].personID == state.me?.id else { continue }
+            landed.joined += state.memberships.filter {
+                $0.roomID == room.id && $0.personID != state.me?.id && !letInHere.contains($0.personID)
+            }
+        }
+        landed.asked = knocks.filter { knock in
+            !state.asksTold.contains(knock.id) && (room(knock.roomID).map(mayLetIn) ?? false)
+        }
+        state.asksTold = Set(knocks.map(\.id))
+    }
+
     // MARK: - Being found (A72)
 
     /// Asks into the rooms you are in, standing ones only, as the last pull
@@ -2097,10 +2237,12 @@ final class AppModel {
     /// Letting someone in. They arrive on the next pull, on every phone.
     func letIn(_ knock: Knock) async throws {
         guard let remote else { return }
+        letInHere.insert(knock.person.id)
         try await remote.letIn(room: knock.roomID, person: knock.person.id)
         knocks.removeAll { $0.id == knock.id }
         await presence.announceChange()
         await refreshFromRemote()
+        if let room = room(knock.roomID) { sawArrive(knock.person.id, in: room) }
     }
 
     /// "Not now": the ask is set down for the whole room. The asker is
@@ -2154,6 +2296,8 @@ final class AppModel {
             if body.contains("room_not_open") { return Copy.roomIsNotOpen }
             if body.contains("room_full") { return Copy.foundRoomIsFull }
             if body.contains("asked_enough") { return Copy.askedEnough }
+            if body.contains("not_yours") { return Copy.onlyTheLeader }
+            if body.contains("no_ask") { return Copy.askIsGone }
         }
         return Copy.serverUnreachable
     }
@@ -2593,6 +2737,9 @@ final class AppModel {
         for i in state.quietDays.indices where state.quietDays[i].personID == old {
             state.quietDays[i].personID = uid
         }
+        for i in state.rooms.indices where state.rooms[i].leaderID == old {
+            state.rooms[i].leaderID = uid
+        }
         for i in state.invites.indices where state.invites[i].createdBy == old {
             state.invites[i].createdBy = uid
         }
@@ -2622,9 +2769,10 @@ final class AppModel {
             if let mine = myMembership(in: room) {
                 try? await remote.push(membership: mine)
             }
+            try? await sayDoor(of: room.id, on: remote)
             for invite in state.invites
             where invite.roomID == room.id && invite.createdBy == me.id
-                && invite.expiresAt > Date() {
+                && invite.expiresAt > Date() && linkIsReady(room) {
                 try? await remote.push(invite: invite)
             }
             for reading in state.readings where reading.roomID == room.id {
@@ -2732,9 +2880,13 @@ final class AppModel {
         if !serverExchanges, let there = await remote.exchangesAreThere() {
             serverExchanges = there
         }
+        if !serverDoors, let there = await remote.doorsAreThere() {
+            serverDoors = there
+        }
         guard let graph = try? await remote.pullRooms() else { return .none }
         let landed = merge(graph)
         announce(landed)
+        landWhereYouWereLetIn()
         refreshWidget()
         return landed
     }
@@ -2744,7 +2896,15 @@ final class AppModel {
         var notes: [UUID: [Note]] = [:]
         var cardsOpened: [UUID: [ReflectionCard]] = [:]
         var finished: [UUID: [Reading]] = [:]
-        var isEmpty: Bool { notes.isEmpty && cardsOpened.isEmpty && finished.isEmpty }
+        /// Who comes in (A79): someone on your link, asks into your rooms,
+        /// and the rooms you were let into.
+        var joined: [Membership] = []
+        var asked: [Knock] = []
+        var letIn: [UUID] = []
+        var isEmpty: Bool {
+            notes.isEmpty && cardsOpened.isEmpty && finished.isEmpty
+                && joined.isEmpty && asked.isEmpty && letIn.isEmpty
+        }
         static let none = Arrivals()
     }
 
@@ -2788,6 +2948,23 @@ final class AppModel {
                 line: Copy.notifFinished(book), title: Copy.aBookFinished,
                 to: .room(roomID: roomID))
         }
+        func say(_ line: String, in roomID: UUID, about id: UUID) {
+            guard gate(.whoComesIn, roomID) else { return }
+            Notifications.post(
+                id: Notifications.id(roomID: roomID, kind: .whoComesIn, author: id), kind: .whoComesIn,
+                line: line, to: .room(roomID: roomID))
+        }
+        for arrival in arrivals.joined {
+            let name = person(arrival.personID)?.name ?? Copy.someone
+            say(Copy.notifJoined(firstName(name)), in: arrival.roomID, about: arrival.personID)
+        }
+        for knock in arrivals.asked {
+            say(Copy.notifAsked(firstName(knock.person.name)), in: knock.roomID, about: knock.person.id)
+        }
+        for roomID in arrivals.letIn {
+            guard let room = room(roomID) else { continue }
+            say(Copy.youreIn(displayName(of: room)), in: roomID, about: roomID)
+        }
     }
 
     /// The difference a merge made, above the watermark. A nil watermark
@@ -2827,12 +3004,13 @@ final class AppModel {
     /// The caller decides whether to land in it — a join whose screen was
     /// set down mid-flight still joins, but must not switch the room
     /// underneath whatever the person is doing now.
-    func joinRoom(inviteToken: UUID) async throws -> UUID {
+    ///
+    /// Nil is a link that asks (A79): they have been asked, and you are not
+    /// in the room until one of them lets you in.
+    func joinRoom(inviteToken: UUID) async throws -> UUID? {
         guard let remote, remote.isSignedIn else { throw SupabaseError.notSignedIn }
-        let roomID = try await remote.acceptInvite(token: inviteToken)
-        // The membership the function minted carries no ink and this
-        // device's profile may be newer than the row the room can see, so
-        // both go up before the pull that renders them.
+        // This device's profile may be newer than the row the room can see,
+        // so it goes up first: an ask is a name and a face.
         if let me = state.me {
             var portraitData: Data?
             if let path = me.portraitPath {
@@ -2840,6 +3018,14 @@ final class AppModel {
             }
             try? await remote.push(profile: me, portraitData: portraitData)
         }
+        let used = try await remote.useInvite(token: inviteToken)
+        let roomID = used.roomId
+        guard used.joined else {
+            state.waitingOn.insert(roomID)
+            persist()
+            return nil
+        }
+        state.waitingOn.remove(roomID)
         await refreshFromRemote()
         await restoreInk(in: roomID)
         // Arriving is the news the room most wants: whoever invited you sees
@@ -2930,10 +3116,19 @@ final class AppModel {
                     state.rooms[i].line = row.line
                 }
                 state.rooms[i].isPaused = row.isPaused
+                // Its door (A79), unless the one chosen here has not
+                // landed. Nil is a project without doors.
+                if !state.doorsNotYetSet.contains(row.id), let door = row.door.flatMap(RoomDoor.init(rawValue:)) {
+                    state.rooms[i].door = door
+                    state.rooms[i].leaderID = row.leaderId
+                }
             } else {
                 state.rooms.append(
                     Room(id: row.id, name: row.name, createdAt: row.createdAt, isPaused: row.isPaused,
-                         translation: translation ?? .bsb, line: row.line))
+                         translation: translation ?? .bsb, line: row.line,
+                         door: row.door.flatMap(RoomDoor.init(rawValue:)) ?? .one, leaderID: row.leaderId))
+                // Let in since you asked (A79).
+                if state.waitingOn.remove(row.id) != nil { state.newlyIn.append(row.id) }
             }
         }
 
@@ -3303,7 +3498,8 @@ final class AppModel {
 
         // What arrived, then the watermark moves — whether or not anything
         // is said about it, so nothing is re-offered next time.
-        let landed = arrivals(before: before, after: state)
+        var landed = arrivals(before: before, after: state)
+        whoCameIn(since: before, into: &landed)
         state.notifiedThrough = Self.newestRow(in: state) ?? state.notifiedThrough
         persist()
         return landed

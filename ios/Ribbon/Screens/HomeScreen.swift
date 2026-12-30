@@ -113,7 +113,7 @@ struct HomeScreen: View {
                     }
                     .buttonStyle(.pressable)
                 }
-                if people == 1, model.remote != nil {
+                if people == 1, model.remote != nil, model.mayLetIn(room) {
                     let out = model.hasLiveInvite(room)
                     Button { showInvite = true } label: {
                         PageRow(
