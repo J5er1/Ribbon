@@ -138,6 +138,14 @@ extension Copy {
     // MARK: Settings
 
     static let yourRibbon = "Your ribbon"
+    static let groupIsFull = "This group is full"
+    static let theBibleItself = "the Bible"
+    static func readingNow(_ book: String) -> String { "Reading \(book)" }
+    static let whatItCosts = "What Ribbon costs"
+    static let moreGroups = "Other groups"
+    static let nameYourGroup = "What do you call yourselves?"
+    static let nameYourGroupDetail = "You can leave it empty and Ribbon uses your names."
+    static let spacingAndVerses = "Spacing and verses"
     static let whatYoureTold = "What you're told"
     static let whatYoureToldDetail = "Notes, answers, reading"
     static let quietHoursOff = "Off"

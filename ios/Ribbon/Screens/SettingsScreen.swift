@@ -67,26 +67,9 @@ struct SettingsScreen: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         // The way out is where the thumb is.
-        .safeAreaInset(edge: .bottom, alignment: .leading, spacing: 0) {
-            RoundControl(symbol: "chevron.left", label: Copy.close, action: onClose)
-                .keyboardShortcut(.cancelAction)
-                .padding(.leading, PageInk.margin)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background {
-                    // The list goes into the dark before it reaches the way
-                    // out.
-                    LinearGradient(
-                        stops: [
-                            .init(color: Palette.ground.opacity(0), location: 0),
-                            .init(color: Palette.ground, location: 0.45),
-                        ],
-                        startPoint: .top, endPoint: .bottom)
-                        .padding(.top, -28)
-                        .ignoresSafeArea(edges: .bottom)
-                        .allowsHitTesting(false)
-                }
-        }
+        .wayBack(onClose, label: Copy.close)
+        // A keyboard's way out, on an iPad.
+        .background { Button("", action: onClose).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
         .room()
         .toolbar(.hidden, for: .navigationBar)
         .confirm($deleting, dismissTitle: Copy.neverMind)

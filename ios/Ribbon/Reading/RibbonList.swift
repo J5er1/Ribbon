@@ -210,7 +210,7 @@ struct RibbonListSheet: View {
                         .foregroundStyle(Palette.text)
                         .accessibilityAddTraits(.isHeader)
                     Text(Copy.ribbonListLede)
-                        .font(RibbonType.ui(15))
+                        .font(RibbonType.ui(16))
                         .foregroundStyle(Palette.muted)
                 }
                 .padding(.top, 30)
@@ -224,7 +224,7 @@ struct RibbonListSheet: View {
                     .padding(.top, 30)
                 if here.isEmpty {
                     Text(Copy.nothingLeftInThisChapterYet)
-                        .font(RibbonType.ui(15))
+                        .font(RibbonType.ui(16))
                         .foregroundStyle(Palette.muted)
                         .padding(.vertical, 10)
                 } else {
@@ -258,7 +258,7 @@ struct RibbonListSheet: View {
     }
 
     private func label(_ text: String) -> some View {
-        SmallCaps(text, size: 12)
+        QuietLine(text)
             .padding(.bottom, 6)
             .accessibilityAddTraits(.isHeader)
     }
@@ -289,7 +289,7 @@ struct RibbonListSheet: View {
                         Text(mine ? Copy.you : person.map { firstName($0.name) } ?? "")
                             .font(RibbonType.ui(16))
                             .foregroundStyle(Palette.text)
-                        SmallCaps(placeLine(place, reading: live.map { !$0.isIdle } ?? false), size: 11)
+                        QuietLine(placeLine(place, reading: live.map { !$0.isIdle } ?? false))
                     }
                     Spacer(minLength: 8)
                     if place != nil { chevron }
@@ -316,7 +316,7 @@ struct RibbonListSheet: View {
                     Text(Copy.theRibbon)
                         .font(RibbonType.ui(16))
                         .foregroundStyle(Palette.text)
-                    SmallCaps("\(reference(address)) · \(Copy.whereItWasLeft(by: by))", size: 11)
+                    QuietLine("\(reference(address)) · \(Copy.whereItWasLeft(by: by))")
                 }
                 Spacer(minLength: 8)
                 chevron
@@ -386,11 +386,11 @@ struct RibbonListSheet: View {
             let words = note.kind == .written ? note.body : note.transcript
             Button { onGo(mark.address) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    SmallCaps(verse, size: 12, color: Palette.chartreuse.opacity(0.85))
+                    QuietLine(verse, color: Palette.chartreuse.opacity(0.85))
                         .frame(width: 40, alignment: .leading)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(Copy.noteBy(name(of: note.authorID), voice: note.kind == .voice))
-                            .font(RibbonType.ui(15))
+                            .font(RibbonType.ui(16))
                             .foregroundStyle(Palette.text)
                         if found, let words, !words.isEmpty {
                             Text(words)
@@ -398,7 +398,7 @@ struct RibbonListSheet: View {
                                 .foregroundStyle(Palette.muted)
                                 .lineLimit(2)
                         } else if !found {
-                            SmallCaps(Copy.waitingAtTheVerse, size: 11, color: ink(of: note.authorID))
+                            QuietLine(Copy.waitingAtTheVerse, color: ink(of: note.authorID))
                         }
                     }
                     Spacer(minLength: 8)
@@ -415,7 +415,7 @@ struct RibbonListSheet: View {
             let color = highlight.ink.color
             Button { onGo(mark.address) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    SmallCaps(verse, size: 12, color: Palette.chartreuse.opacity(0.85))
+                    QuietLine(verse, color: Palette.chartreuse.opacity(0.85))
                         .frame(width: 40, alignment: .leading)
                     VStack(alignment: .leading, spacing: 3) {
                         if let words {
@@ -429,7 +429,7 @@ struct RibbonListSheet: View {
                                         .fill(color.opacity(0.18)))
                                 .padding(.horizontal, -4)
                         }
-                        SmallCaps(Copy.highlightedBy(name(of: highlight.authorID)), size: 11)
+                        QuietLine(Copy.highlightedBy(name(of: highlight.authorID)))
                     }
                     Spacer(minLength: 8)
                     chevron

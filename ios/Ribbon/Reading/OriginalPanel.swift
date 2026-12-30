@@ -416,7 +416,7 @@ struct OriginalPage: View {
                         RoomFaces(readers: agreement.faces, room: room)
                     }
                     Text(agreement.line)
-                        .font(RibbonType.ui(14))
+                        .font(RibbonType.ui(16))
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -424,7 +424,7 @@ struct OriginalPage: View {
                 .accessibilityLabel(agreement.spoken)
                 .transition(.opacity)
             case .blocks(let blocks):
-                SmallCaps(Copy.originalInThisRoom, size: 12)
+                QuietLine(Copy.originalInThisRoom)
                     .accessibilityAddTraits(.isHeader)
                     .transition(.opacity)
                 ForEach(blocks) { block in
@@ -452,14 +452,14 @@ struct OriginalPage: View {
     /// yours. One element to VoiceOver: the words, the versions, every name.
     private func roomBlock(_ block: RoomBlock) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            SmallCaps(block.label, size: 11, color: Palette.muted)
+            QuietLine(block.label, color: PageInk.muted)
                 .fixedSize(horizontal: false, vertical: true)
             roomWords(block)
                 .fixedSize(horizontal: false, vertical: true)
             if !block.readers.isEmpty {
                 HStack(alignment: .center, spacing: 10) {
                     RoomFaces(readers: block.faces, room: room)
-                    SmallCaps(block.names, size: 11, color: Palette.muted)
+                    QuietLine(block.names, color: PageInk.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, 2)
@@ -479,7 +479,7 @@ struct OriginalPage: View {
         switch block.kind {
         case .notOnThisPhone:
             return Text(block.words)
-                .font(RibbonType.ui(14))
+                .font(RibbonType.ui(16))
                 .foregroundStyle(Palette.muted)
         case .yours:
             return Text(block.words)

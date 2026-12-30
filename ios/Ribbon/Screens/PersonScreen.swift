@@ -44,7 +44,7 @@ struct PersonScreen: View {
                         if let ink = membership?.ink {
                             HStack(spacing: 8) {
                                 InkDot(ink: ink)
-                                SmallCaps(ink.displayName, size: 12)
+                                Text(ink.displayName).font(RibbonType.ui(18)).foregroundStyle(Palette.text)
                             }
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(Copy.inkSpoken(yours: isMe, ink.displayName))
@@ -58,8 +58,8 @@ struct PersonScreen: View {
 
                 if theirNotes.isEmpty {
                     Text(Copy.nothingLeftHereYet)
-                        .font(RibbonType.ui(15))
-                        .foregroundStyle(Palette.muted)
+                        .font(RibbonType.ui(18))
+                        .foregroundStyle(PageInk.muted)
                         .padding(.top, 36)
                 } else {
                     SettingsGroup(title: isMe ? Copy.whatYouLeft : Copy.whatTheyLeft(firstName(person?.name ?? Copy.someone))) {
@@ -73,8 +73,7 @@ struct PersonScreen: View {
                 }
 
                 if isMe {
-                    QuietControl(title: Copy.leaveThisRoom) { leaving = .confirm }
-                        .frame(maxWidth: .infinity)
+                    OutlinePlate(title: Copy.leaveThisRoom, destructive: true) { leaving = .confirm }
                         .padding(.top, 48)
                 }
             }
@@ -140,16 +139,16 @@ private struct LeftNoteTile: View {
                 NoteMark(kind: note.kind, ink: ink, found: true, mine: mine, pending: note.isPending)
                     .padding(.top, 6)
                 VStack(alignment: .leading, spacing: 4) {
-                    SmallCaps(note.verse.formatted, size: 12, color: Palette.text.opacity(0.8))
+                    Text(note.verse.formatted).font(RibbonType.uiMedium(16)).foregroundStyle(PageInk.muted)
                     if let words, !words.isEmpty {
                         Text(words)
-                            .font(RibbonType.ui(15))
+                            .font(RibbonType.ui(18))
                             .foregroundStyle(Palette.text)
                             .lineLimit(3)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     } else if !found {
-                        SmallCaps(Copy.notYetFound, size: 11)
+                        Text(Copy.notYetFound).font(RibbonType.ui(18)).foregroundStyle(PageInk.muted)
                     }
                 }
                 Spacer(minLength: 0)
@@ -178,86 +177,49 @@ struct InkPickerSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let room: Room
-    /// A swatch has been taken and the sheet is on its way out.
+    /// A colour has been taken and the sheet is on its way out.
     @State private var choosing = false
 
-    /// Your ink's ribbon, pulled down past the others; the column's height.
-    private static let yours: CGFloat = 60
-    /// An ink nobody in the room holds.
-    private static let free: CGFloat = 44
-    /// An ink somebody else holds: short, and faint besides.
-    private static let held: CGFloat = 30
-    /// Six to a rule, so every column keeps the 44 points a finger is owed
-    /// on the narrowest phone (A70).
-    private static let rows: [[Ink]] = stride(from: 0, to: Ink.allCases.count, by: 6).map {
-        Array(Ink.allCases[$0..<min($0 + 6, Ink.allCases.count)])
-    }
-    /// From the foot of one rule's longest ribbon to the next rule.
-    private static let between: CGFloat = 18
-
     var body: some View {
-        VStack(spacing: 26) {
-            SmallCaps(Copy.yourInk, size: 13)
-                .padding(.top, 30)
-                .accessibilityAddTraits(.isHeader)
-            let taken = model.members(of: room).compactMap(\.ink)
-            let mine = model.myMembership(in: room)?.ink
-            VStack(spacing: Self.between) {
-                ForEach(Self.rows, id: \.self) { row in
-                    HStack(spacing: 0) {
-                        ForEach(row, id: \.self) { ink in
-                            let isTaken = taken.contains(ink) && ink != mine
-                            Button {
-                                guard !isTaken, !choosing else { return }
-                                choosing = true
-                                model.pickInk(ink, in: room)
-                                // The ribbon is pulled down to its new length
-                                // before the sheet goes, so the choice is seen
-                                // to be taken. The hand's spring has all but
-                                // arrived by then.
-                                DispatchQueue.main.asyncAfter(deadline: .now() + RibbonMotion.arriveDuration) {
-                                    dismiss()
-                                }
-                            } label: {
-                                // Lengths change on the hand's spring, the
-                                // old ribbon of yours rising as the new one is
-                                // pulled; under reduce motion one length fades
-                                // into the other (`HangingRibbon`).
-                                HangingRibbon(
-                                    color: ink.color.opacity(isTaken ? 0.2 : 1),
-                                    width: 18,
-                                    length: ink == mine ? Self.yours : (isTaken ? Self.held : Self.free))
-                                .frame(width: 44, height: Self.yours, alignment: .top)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.pressable)
-                            .disabled(isTaken)
-                            .accessibilityLabel(Copy.inkSwatchSpoken(ink.displayName, yours: ink == mine, taken: isTaken))
-                            .accessibilityAddTraits(ink == mine ? [.isSelected] : [])
-                        }
-                    }
-                    // The rule the ribbons hang from, drawn over their top
-                    // edges so each reads as tucked under it.
-                    .overlay(alignment: .top) {
-                        HairlineRule()
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
+        let mine = model.myMembership(in: room)?.ink
+        let taken = Dictionary(
+            model.members(of: room).compactMap { member -> (Ink, String)? in
+                guard let ink = member.ink, ink != mine else { return nil }
+                return (ink, firstName(model.person(member.personID)?.name ?? Copy.someone))
+            }, uniquingKeysWith: { first, _ in first })
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Spacer()
+                    PersonRibbon(ink: mine ?? .indigo, letter: model.me?.monogram ?? "", width: 64, length: 150)
+                    Spacer()
                 }
+                Text(Copy.yourColourIn)
+                    .font(RibbonType.displayMedium(28))
+                    .foregroundStyle(Palette.text)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 24)
+                Text(mine?.displayName ?? "")
+                    .font(RibbonType.ui(18))
+                    .foregroundStyle(PageInk.muted)
+                InkGrid(chosen: mine, taken: taken) { ink in
+                    guard !choosing else { return }
+                    choosing = true
+                    model.pickInk(ink, in: room)
+                    // The ribbon takes the colour before the sheet goes, so
+                    // the choice is seen to be taken.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + RibbonMotion.arriveDuration * 2) { dismiss() }
+                }
+                .padding(.top, 20)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 34)
+            .padding(.horizontal, PageInk.margin)
+            .padding(.bottom, 24)
+            .readableColumn()
         }
-        .frame(maxWidth: .infinity)
-        .room()
-        .presentationBackground(Palette.ground)
-        // Sixteen points taller than the circles needed: each column is
-        // now as long as your ribbon hangs; and a second rule of six below
-        // the first, a ribbon's length and the space between them (A70).
-        .presentationDetents([.height(236 + Self.yours + Self.between)])
-        // iPad ignores detents; without this the twelve swatches sit at
-        // the top of a vast empty form sheet.
-        .presentationSizing(.fitted)
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .presentationBackground(PageInk.raised)
+        .presentationDetents([.medium, .large])
+        .presentationCornerRadius(RibbonShape.group)
     }
 }

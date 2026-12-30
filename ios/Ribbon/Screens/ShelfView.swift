@@ -40,7 +40,7 @@ struct NoteSearch: View {
                 .transition(.opacity)
             } else if searching {
                 Text(Copy.nothingMatches)
-                    .font(RibbonType.ui(15))
+                    .font(RibbonType.ui(16))
                     .foregroundStyle(Palette.muted)
                     .padding(.horizontal, RibbonShape.textInset)
                     .transition(.opacity)
@@ -62,9 +62,9 @@ struct NoteSearch: View {
             }
         } label: {
             VStack(alignment: .leading, spacing: 3) {
-                SmallCaps("\(note.verse.formatted) · \(name)", size: 12, color: Palette.text.opacity(0.8))
+                QuietLine("\(note.verse.formatted) · \(name)", color: Palette.text.opacity(0.8))
                 Text(excerpt(said, around: trimmedQuery))
-                    .font(RibbonType.ui(15))
+                    .font(RibbonType.ui(16))
                     .foregroundStyle(Palette.text.opacity(0.7))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -124,16 +124,19 @@ struct JarScreen: View {
                                 .flowSource(.ember(reading.id))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(name)
-                                    .font(RibbonType.display(20))
+                                    .font(RibbonType.displayMedium(22))
                                     .foregroundStyle(Palette.text)
-                                SmallCaps(
+                                QuietLine(
                                     RibbonClock.emberRange(
                                         start: reading.startedAt,
-                                        end: reading.finishedAt ?? reading.startedAt),
-                                    size: 11)
+                                        end: reading.finishedAt ?? reading.startedAt))
                             }
-                            Spacer(minLength: 0)
+                            Spacer(minLength: 8)
+                            Chevron()
                         }
+                        .padding(.vertical, 12)
+                        .frame(minHeight: 72)
+                        .tile()
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressable)
@@ -220,7 +223,7 @@ struct EmberRecordScreen: View {
                 if notes.isEmpty && highlights.isEmpty {
                     // A book with no notes — possible and not a failure.
                     Text(Copy.straightThrough)
-                        .font(RibbonType.ui(15))
+                        .font(RibbonType.ui(16))
                         .foregroundStyle(Palette.muted)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 12)
@@ -389,7 +392,7 @@ private struct EmberNoteRow: View {
                         kind: note.kind,
                         ink: model.membership(of: note.authorID, in: roomID)?.ink ?? .clay,
                         found: true, mine: note.authorID == model.me?.id, pending: false)
-                    SmallCaps(note.verse.formatted, size: 12, color: Palette.text.opacity(0.8))
+                    QuietLine(note.verse.formatted, color: Palette.text.opacity(0.8))
                     Spacer()
                 }
                 // The whole row answers, a finger's height of it: only the
@@ -410,7 +413,7 @@ private struct EmberNoteRow: View {
                 // verse itself — never someone else's note (S11).
                 if note.authorID == model.me?.id, let body = note.body {
                     ShareLink(item: Copy.sharedNote(note.verse.formatted, body)) {
-                        SmallCaps(Copy.share, size: 11)
+                        QuietLine(Copy.share)
                     }
                     .padding(.leading, 16)
                 }
@@ -460,7 +463,7 @@ private struct QuotedHighlight: View {
                     .transition(.opacity)
             } else if notHere {
                 Text(Copy.originalNotOnThisPhone)
-                    .font(RibbonType.ui(14))
+                    .font(RibbonType.ui(16))
                     .foregroundStyle(Palette.muted)
                     .transition(.opacity)
             }
@@ -497,13 +500,12 @@ struct ElsewhereShelfScreen: View {
                             EmberView(scale: .small, shape: EmberView.shape(of: reading.id))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(name)
-                                    .font(RibbonType.display(20))
+                                    .font(RibbonType.displayMedium(22))
                                     .foregroundStyle(Palette.text)
-                                SmallCaps(
+                                QuietLine(
                                     RibbonClock.emberRange(
                                         start: reading.startedAt,
-                                        end: reading.finishedAt ?? reading.startedAt),
-                                    size: 11)
+                                        end: reading.finishedAt ?? reading.startedAt))
                             }
                             Spacer(minLength: 0)
                             Chevron()

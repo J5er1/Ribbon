@@ -135,7 +135,6 @@ struct MenuScreen: View {
             }
         }) { target in
             InviteSheet(room: target.room)
-                .presentationDetents([.medium])
         }
     }
 
@@ -150,11 +149,6 @@ struct MenuScreen: View {
                 onInvite: { closeAfterInviting = false; inviting = InviteTarget(room: room) },
                 onNotifications: { path.append(MenuRoute.notifications) },
                 onPlan: { path.append(MenuRoute.plan) },
-                onSwitch: { roomID in
-                    onSwitch(roomID)
-                    model.switchRoom(to: roomID)
-                    dismiss()
-                },
                 onStartARoom: { showNewRoom = true },
                 onJoinWithInvite: { path.append(MenuRoute.joinWithInvite) },
                 onFindARoom: { path.append(FindRoute.find) },
@@ -243,7 +237,6 @@ private struct RoomMenuScreen: View {
     var onInvite: () -> Void
     var onNotifications: () -> Void
     var onPlan: () -> Void
-    var onSwitch: (UUID) -> Void
     var onStartARoom: () -> Void
     var onJoinWithInvite: () -> Void
     var onFindARoom: () -> Void
@@ -253,82 +246,89 @@ private struct RoomMenuScreen: View {
 
     @State private var showInkPicker = false
 
-    /// The room, as a page of its own (I47), set as You is: your rooms'
-    /// ribbons hanging from the top of the screen, each one a room to go to;
-    /// the room's title page, its name and its people; what it asks of you;
-    /// how it is set, as sentences; its own controls; and the way to other
-    /// rooms. The invite and the way out are at the foot, on the glass.
+    /// The group, as a page of its own (I48): everyone's ribbon hanging from
+    /// the top of the screen on a plain cloth, each one a person to go to;
+    /// its name; what it asks of you; how it is set; and the ways out.
     var body: some View {
+        let alone = model.members(of: room).count < 2
+        let canInvite = model.remote != nil && !model.isFull(room)
         GeometryReader { outer in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    YourRibbonsSection(hungFrom: outer.safeAreaInsets.top, onRoom: onSwitch)
+                    HungRibbons(room: room, hungFrom: outer.safeAreaInsets.top)
 
-                    RoomTitlePage(room: room)
-                        .padding(.horizontal, RibbonShape.textInset)
-                        .padding(.top, 36)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(model.spokenName(of: room))
+                            .font(RibbonType.displayMedium(40))
+                            .foregroundStyle(Palette.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                        if let book = model.openReading(in: room).flatMap({ Bible.book(id: $0.bookID)?.name }) {
+                            Text(Copy.readingNow(book))
+                                .font(RibbonType.ui(18))
+                                .foregroundStyle(PageInk.muted)
+                                .padding(.top, 4)
+                        }
 
-                    // Asks into this room (A72), first: somebody is waiting
-                    // at the door, and every answer is here.
-                    VStack(spacing: 12) {
+                        // Asks into this room (A72), first: somebody is
+                        // waiting at the door.
                         ForEach(model.knocks(on: room)) { knock in
                             KnockTile(knock: knock, onPerson: onPerson)
+                                .padding(.top, 20)
                                 .transition(.opacity)
                         }
-                        if model.isFull(room) {
-                            // S15's full state, said where the invite was.
-                            SettingNote(Copy.roomHoldsTwelve)
+
+                        if canInvite && alone {
+                            Bookplate(title: Copy.inviteSomeone, action: onInvite).padding(.top, 24)
                         }
+
+                        VStack(alignment: .leading, spacing: 0) {
+                            if canInvite && !alone {
+                                line(Copy.inviteSomeone, action: onInvite)
+                            } else if model.isFull(room) {
+                                // S15's full state, said where the invite was.
+                                PageRow(Copy.roomHoldsTwelve, leads: false)
+                            }
+                            // Ink is who you are from three people up (§4.5).
+                            if model.inkIsIdentity(in: room), let ink = model.myMembership(in: room)?.ink {
+                                line(Copy.yourColourIn, detail: ink.displayName) { showInkPicker = true }
+                            }
+                            line(Copy.whatYoureTold, detail: Copy.whatYoureToldDetail, action: onNotifications)
+                            RoomLines(room: room)
+                            line(Copy.whatItCosts, action: onPlan)
+                        }
+                        .padding(.top, 20)
+
+                        RoomWaysOut(room: room, onLeft: onClose, onClosed: onKeep)
+                            .padding(.top, 28)
+
+                        // More groups than this one.
+                        SectionLabel(Copy.moreGroups).padding(.top, 48)
+                        VStack(alignment: .leading, spacing: 0) {
+                            line(Copy.readWithSomeoneElse, detail: Copy.readWithSomeoneElseDetail, action: onStartARoom)
+                            // A join goes through the backend and cannot
+                            // happen without one (§6.1).
+                            if model.remote != nil { line(Copy.iHaveAnInvite, action: onJoinWithInvite) }
+                            // Finding needs an account to ask with (A72).
+                            if model.discoveryAvailable { line(Copy.findARoom, action: onFindARoom) }
+                        }
+                        .padding(.top, 4)
+
+                        ClosedRoomsSection(onKeep: onKeep)
+                            .padding(.top, 36)
                     }
+                    .padding(.horizontal, PageInk.margin)
                     .padding(.top, 28)
-
-                    RoomSettingsLines(
-                        room: room,
-                        onNotifications: onNotifications, onPlan: onPlan,
-                        onInk: { showInkPicker = true })
-                        .padding(.horizontal, RibbonShape.textInset)
-                        .padding(.top, 8)
-
-                    RoomControls(room: room, onLeft: onClose, onClosed: onKeep)
-                        .padding(.top, 32)
-
-                    // Other rooms: the ribbons above are the ones you are
-                    // in; these are the ways to more.
-                    // On one line where they fit, one under another where
-                    // they do not.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 18) { moreRooms }
-                        VStack(alignment: .leading, spacing: 0) { moreRooms }
-                    }
-                    .padding(.horizontal, RibbonShape.textInset)
-                    .padding(.top, 20)
-
-                    ClosedRoomsSection(onKeep: onKeep)
-                        .padding(.top, 28)
+                    .padding(.bottom, 24)
+                    .readableColumn()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, RibbonShape.screenMargin)
-                .padding(.bottom, 40)
-                .readableColumn()
                 .animation(RibbonMotion.arrive, value: model.knocks(on: room).map(\.id))
             }
             .ignoresSafeArea(edges: .top)
-            // What scrolls up goes softly under the clock, where the page
-            // runs on under it for the ribbons to hang from.
-            .overlay(alignment: .top) {
-                LinearGradient(
-                    colors: [Palette.ground, Palette.ground.opacity(0.85), .clear],
-                    startPoint: .top, endPoint: .bottom)
-                    .frame(height: outer.safeAreaInsets.top + 18)
-                    .ignoresSafeArea(edges: .top)
-                    .allowsHitTesting(false)
-            }
-            .scrollEdgeEffectStyle(.soft, for: .top)
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom, spacing: 0) { foot }
+            .wayBack(onClose, label: Copy.close)
         }
-        .environment(\.tileFinish, .glass)
         .room()
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showInkPicker) {
@@ -336,285 +336,191 @@ private struct RoomMenuScreen: View {
         }
     }
 
-    /// The ways to more rooms than these.
-    @ViewBuilder
-    private var moreRooms: some View {
-        QuietControl(title: Copy.startARoomControl, action: onStartARoom)
-        // A join goes through the backend and cannot happen without one. No
-        // dead control (§6.1).
-        if model.remote != nil {
-            QuietControl(title: Copy.joinWithAnInvite, action: onJoinWithInvite)
-        }
-        // Finding needs an account to ask with (A72).
-        if model.discoveryAvailable {
-            QuietControl(title: Copy.findARoom, action: onFindARoom)
-        }
-    }
-
-    /// The foot: the room's one invitation, and the way out, where the thumb
-    /// is.
-    private var foot: some View {
-        HStack {
-            // The link resolves through the backend, so without one there
-            // is nothing to hand out and no control for it; a full room says
-            // so on the page.
-            if model.remote != nil && !model.isFull(room) {
-                FootButton(title: Copy.inviteSomeone, accent: true, action: onInvite)
-            }
-            Spacer()
-            FootButton(title: Copy.close, action: onClose)
-                .keyboardShortcut(.cancelAction)
-        }
-        .padding(.horizontal, RibbonShape.screenMargin)
-        .padding(.top, 20)
-        .padding(.bottom, 6)
-        .background(alignment: .top) { LeatherPlate() }
+    private func line(_ title: String, detail: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) { PageRow(title, detail: detail) }.buttonStyle(.pressable)
     }
 }
 
-/// A control on the leather foot (I47): its words in letterpress small caps
-/// on a panel pressed into the cover; the accent for the one thing the page
-/// asks of you.
-private struct FootButton: View {
-    var title: String
-    var accent = false
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            SmallCaps(title, size: 13, color: accent ? Palette.chartreuse : Palette.text.opacity(0.88))
-                .shadow(color: .black.opacity(0.7), radius: 0, y: -1)
-                .padding(.horizontal, 22)
-                .frame(height: 44)
-                .background(Pressed(shape: Capsule()))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.pressable)
-    }
-}
-
-/// The room's title page (I47): its name as a book's title is set, and
-/// under it its people — faces you can go to, and their names in italic,
-/// with what the room is reading. Names, never a count.
-private struct RoomTitlePage: View {
+/// Everyone in the group, as their ribbons (I48), hanging from above the
+/// clock onto a plain cloth: two broad ones, or as many as twelve narrow.
+/// A ribbon goes to its person.
+private struct HungRibbons: View {
     @Environment(AppModel.self) private var model
     let room: Room
+    var hungFrom: CGFloat
+
+    /// No two neighbours the same length.
+    private static let lengths: [CGFloat] = [132, 184, 112, 160, 124, 176, 118, 150]
 
     var body: some View {
         let members = model.members(of: room)
-        let present = room.isPaused ? Set<UUID>() : Set(model.presentPeople.filter { !$0.isIdle }.map(\.id))
-        let names = members.compactMap { membership -> String? in
-            membership.personID == model.me?.id ? Copy.you : model.person(membership.personID).map { firstName($0.name) }
+        let width: CGFloat = switch members.count {
+        case ...2: 76
+        case 3...4: 56
+        case 5...6: 42
+        default: 24
         }
-        let book = model.openReading(in: room).flatMap { Bible.book(id: $0.bookID)?.name }
-        VStack(alignment: .leading, spacing: 14) {
-            Text(model.displayName(of: room))
-                .font(RibbonType.display(36))
-                .foregroundStyle(Palette.text)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            HStack(spacing: 12) {
-                HStack(spacing: -8) {
-                    ForEach(members) { membership in
-                        NavigationLink(value: PersonRoute(personID: membership.personID, roomID: room.id)) {
-                            PortraitView(
-                                person: model.person(membership.personID),
-                                ink: membership.ink, size: 34,
-                                image: model.portrait(membership.personID))
-                            .overlay(Circle().stroke(Palette.ground, lineWidth: 1.5))
-                            .background(
-                                Circle()
-                                    .stroke(Palette.chartreuse, lineWidth: 1.5)
-                                    .padding(-3)
-                                    .opacity(present.contains(membership.personID) ? 1 : 0))
-                        }
-                        .buttonStyle(.pressable)
-                        .accessibilityLabel(model.person(membership.personID)?.name ?? "")
-                    }
+        HStack(alignment: .top, spacing: members.count > 6 ? 3 : 8) {
+            ForEach(Array(members.enumerated()), id: \.element.id) { index, member in
+                let person = model.person(member.personID)
+                NavigationLink(value: PersonRoute(personID: member.personID, roomID: room.id)) {
+                    PersonRibbon(
+                        ink: model.ribbonInk(of: member.personID, in: room),
+                        letter: person?.monogram ?? "", width: width,
+                        length: hungFrom + Self.lengths[index % Self.lengths.count],
+                        delay: Double(index) * 0.06)
+                        .contentShape(Rectangle())
                 }
-                if let line = Copy.roomTitleLine(names, reading: book) {
-                    Text(line)
-                        .font(RibbonType.scriptureItalic(15))
-                        .foregroundStyle(Palette.text.opacity(0.66))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                .buttonStyle(.pressable)
+                .accessibilityLabel(person?.name ?? Copy.someone)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .top)
+        .frame(height: hungFrom + 208, alignment: .top)
+        .cloth(PageInk.raised)
     }
 }
 
-/// How the room is set, said as You's colophon says your pages (I47): each
-/// setting a word underlined in the accent, opening where it is set.
-private struct RoomSettingsLines: View {
+/// The group's own lines: its name, and being found.
+private struct RoomLines: View {
     @Environment(AppModel.self) private var model
     let room: Room
-    var onNotifications: () -> Void
-    var onPlan: () -> Void
-    var onInk: () -> Void
+    private enum Field { case name, about }
+    @State private var editing: Field?
+    @State private var name = ""
+    @State private var about = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sentence(Copy.roomTold)
-            sentence(Copy.roomPlan)
-            // Ink is who you are from three people up (§4.5); below that
-            // the room draws from the whole palette and there is nothing to
-            // choose.
-            if model.inkIsIdentity(in: room), let ink = model.myMembership(in: room)?.ink {
-                sentence(Copy.roomInk(ink.displayName))
+        VStack(alignment: .leading, spacing: 0) {
+            if editing == .name {
+                field($name, prompt: Copy.roomName)
+            } else {
+                row(Copy.nameThisRoom, detail: room.name) {
+                    name = room.name ?? ""
+                    edit(.name)
+                }
+            }
+            // Being found (A72): your yes, and the room's line for the
+            // people who find it. Who has not said yes is never named.
+            if model.discoveryAvailable {
+                SettingSwitch(Copy.letThisRoomBeFound, subtitle: opennessLine, isOn: Binding(
+                    get: { model.myMembership(in: room)?.wouldOpen ?? false },
+                    set: { model.setWouldOpen($0, in: room) }))
+                if editing == .about {
+                    field($about, prompt: Copy.roomLinePrompt)
+                } else {
+                    row(Copy.aLineAboutThisRoom, detail: room.line) {
+                        about = room.line ?? ""
+                        edit(.about)
+                    }
+                }
             }
         }
-        .environment(\.openURL, OpenURLAction { url in
-            switch url.host() {
-            case "notifications": onNotifications()
-            case "plan": onPlan()
-            case "ink": onInk()
-            default: return .discarded
-            }
-            return .handled
-        })
+        .animation(RibbonMotion.settle, value: editing)
+        .onChange(of: focused) { _, now in if !now { commit() } }
     }
 
-    private func sentence(_ markdown: String) -> some View {
-        var text = (try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)
-        for run in text.runs where run.link != nil {
-            text[run.range].underlineStyle = Text.LineStyle(pattern: .solid, color: Palette.chartreuse.opacity(0.6))
-            text[run.range].foregroundColor = Palette.text
+    private func row(_ title: String, detail: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) { PageRow(title, detail: detail) }
+            .buttonStyle(.pressable)
+            .transition(.opacity)
+    }
+
+    private func field(_ text: Binding<String>, prompt: String) -> some View {
+        NameField(name: text, prompt: prompt, focused: $focused, onSubmit: commit)
+            .padding(.vertical, 12)
+            .onAppear { focused = true }
+            .transition(.opacity)
+    }
+
+    /// Open a field, having put away the one before it: its caret leaving
+    /// must not close this one.
+    private func edit(_ field: Field) {
+        commit()
+        focused = false
+        DispatchQueue.main.async { editing = field }
+    }
+
+    private func commit() {
+        switch editing {
+        case .name: model.renameRoom(room, to: name)
+        case .about: model.setLine(about, of: room)
+        case nil: return
         }
-        return Text(text)
-            .font(RibbonType.scripture(17))
-            .foregroundStyle(Palette.text.opacity(0.8))
-            .lineSpacing(5)
-            .tint(Palette.text)
-            .fixedSize(horizontal: false, vertical: true)
+        editing = nil
+    }
+
+    private var opennessLine: String {
+        switch model.openness(of: room) {
+        case .closed: return Copy.roomOpensWhenEveryone
+        case .waitingForOthers: return Copy.youSaidYesWaiting
+        case .open: return Copy.roomIsOpen
+        }
     }
 }
 
-/// The current room's own controls: its name, being found, the way out.
-/// Your ink is a word in the room's sentences (I47).
-private struct RoomControls: View {
+/// The ways out, in the warning ink and never hidden: leaving, and closing
+/// it for everyone (§6.8, A73). Each is asked about once.
+private struct RoomWaysOut: View {
     @Environment(AppModel.self) private var model
     let room: Room
     var onLeft: () -> Void
     /// The room closed on this request (A73): its shelf is handed on.
     var onClosed: (Room) -> Void
 
-    @State private var editingRoomName = false
-    @State private var closingQuestion: ConfirmState?
-    @State private var closingLine: String?
-    @State private var roomName = ""
-    @State private var editingRoomLine = false
-    @State private var roomLine = ""
-    @FocusState private var roomLineFocused: Bool
     private enum Leaving { case confirm, notes }
     @State private var leaving: Leaving?
-    @FocusState private var roomNameFocused: Bool
+    @State private var closingQuestion: ConfirmState?
+    @State private var closingLine: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SettingsGroup {
-                if editingRoomName {
-                    TextField(
-                        "", text: $roomName,
-                        prompt: Text(Copy.roomName).foregroundStyle(Palette.muted))
-                        .font(RibbonType.ui(17))
-                        .foregroundStyle(Palette.text)
-                        .focused($roomNameFocused)
-                        .submitLabel(.done)
-                        .onSubmit(commitRoomName)
-                        .onChange(of: roomNameFocused) { _, focused in
-                            if !focused { commitRoomName() }
-                        }
-                        .padding(.horizontal, RibbonShape.textInset)
-                        .frame(maxWidth: .infinity, minHeight: RibbonShape.rowHeight, alignment: .leading)
-                        .tile()
-                        .onAppear { roomNameFocused = true }
-                        .transition(.opacity)
-                } else {
-                    SettingRow(Copy.nameThisRoom, value: room.name, chevron: false) {
-                        roomName = room.name ?? ""
-                        editingRoomName = true
-                    }
-                    .transition(.opacity)
-                }
-            }
-            .animation(RibbonMotion.settle, value: editingRoomName)
-
-            // Being found (A72): your yes, and the room's line for the
-            // people who find it. Who has not said yes is never named.
-            if model.discoveryAvailable {
-                SettingsGroup {
-                    SettingSwitch(Copy.letThisRoomBeFound, subtitle: opennessLine, isOn: Binding(
-                        get: { model.myMembership(in: room)?.wouldOpen ?? false },
-                        set: { model.setWouldOpen($0, in: room) }))
-                    if editingRoomLine {
-                        TextField(
-                            "", text: $roomLine,
-                            prompt: Text(Copy.roomLinePrompt).foregroundStyle(Palette.muted))
-                            .font(RibbonType.ui(17))
-                            .foregroundStyle(Palette.text)
-                            .focused($roomLineFocused)
-                            .submitLabel(.done)
-                            .onSubmit(commitRoomLine)
-                            .onChange(of: roomLineFocused) { _, focused in
-                                if !focused { commitRoomLine() }
-                            }
-                            .padding(.horizontal, RibbonShape.textInset)
-                            .frame(maxWidth: .infinity, minHeight: RibbonShape.rowHeight, alignment: .leading)
-                            .tile()
-                            .onAppear { roomLineFocused = true }
-                            .transition(.opacity)
-                    } else {
-                        SettingRow(Copy.aLineAboutThisRoom, subtitle: room.line, chevron: false) {
-                            roomLine = room.line ?? ""
-                            editingRoomLine = true
-                        }
-                        .transition(.opacity)
-                    }
-                }
-                .padding(.top, 18)
-                .animation(RibbonMotion.settle, value: editingRoomLine)
-            }
-            // The way out is quiet, never emphasised, and never hidden.
-            QuietControl(title: Copy.leaveThisRoom) { leaving = .confirm }
-                .padding(.horizontal, RibbonShape.textInset)
-
-            // Closing (§6.8, A73): as quiet as leaving, asked once, and
-            // never a retention offer. Who has not asked is never named.
+        VStack(alignment: .leading, spacing: 0) {
+            out(Copy.leaveThisRoom) { leaving = .confirm }
             if model.closingAvailable {
-                closing
-                    .padding(.horizontal, RibbonShape.textInset)
-                    .confirm($closingQuestion, dismissTitle: Copy.neverMind)
+                HairlineRule()
+                closing.confirm($closingQuestion, dismissTitle: Copy.neverMind)
             }
         }
         .confirm(leaveDialog)
     }
 
+    private func out(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(RibbonType.uiMedium(18))
+                .foregroundStyle(Color(hex: "F08D80"))
+                .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+    }
+
     @ViewBuilder
     private var closing: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
             // A yes that is waiting is offered again once saying it closes
             // the room: it went quiet, or the last one said yes or left.
             if model.closing(of: room) == .waitingForOthers && !model.closesOnYourYes(room) {
-                Text(Copy.youAskedToClose)
-                    .font(RibbonType.ui(14))
-                    .foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                said(Copy.youAskedToClose).padding(.top, 16)
                 QuietControl(title: Copy.takeItBack) { takeBackClosing() }
             } else {
-                QuietControl(title: Copy.closeThisRoom) {
+                out(Copy.closeThisRoom) {
                     closingQuestion = ConfirmState(
                         question: model.closeQuestion(for: room),
                         choices: [ConfirmChoice(Copy.closeThisRoom, destructive: true) { askToClose() }])
                 }
             }
-            if let closingLine {
-                Text(closingLine)
-                    .font(RibbonType.ui(14))
-                    .foregroundStyle(Palette.muted)
-                    .transition(.opacity)
-            }
+            if let closingLine { said(closingLine).transition(.opacity) }
         }
         .animation(RibbonMotion.arrive, value: model.closing(of: room))
+    }
+
+    private func said(_ words: String) -> some View {
+        Text(words)
+            .font(RibbonType.ui(16))
+            .foregroundStyle(PageInk.muted)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func askToClose() {
@@ -641,26 +547,6 @@ private struct RoomControls: View {
         }
     }
 
-    private var opennessLine: String {
-        switch model.openness(of: room) {
-        case .closed: return Copy.roomOpensWhenEveryone
-        case .waitingForOthers: return Copy.youSaidYesWaiting
-        case .open: return Copy.roomIsOpen
-        }
-    }
-
-    private func commitRoomLine() {
-        guard editingRoomLine else { return }
-        model.setLine(roomLine, of: room)
-        editingRoomLine = false
-    }
-
-    private func commitRoomName() {
-        guard editingRoomName else { return }
-        model.renameRoom(room, to: roomName)
-        editingRoomName = false
-    }
-
     private var leaveDialog: Binding<ConfirmState?> {
         Binding(
             get: {
@@ -684,126 +570,6 @@ private struct RoomControls: View {
         leaving = nil
         model.leaveRoom(room, keepNotesBehind: keepNotes)
         onLeft()
-    }
-}
-
-/// Your ribbons (A67): one for each room you read in, hanging from a
-/// hairline across the page the way a Bible's ribbons hang from its
-/// binding, each left where that room left it. A ribbon is a place, never a
-/// measure (A30): it says which chapter, not how far.
-///
-/// Touching one goes to that room by the road a tapped notification takes,
-/// which closes the menu and closes any book open over another room.
-private struct YourRibbonsSection: View {
-    @Environment(AppModel.self) private var model
-    /// How far above the page the screen's top edge is: the ribbons hang
-    /// from it, under the clock (I47), rather than from a rule on the page.
-    var hungFrom: CGFloat = 0
-    /// A ribbon touched: that room (I47 — they hang over your rooms now,
-    /// where they used to hang over You).
-    var onRoom: (UUID) -> Void
-    /// Whether the ribbons have been laid in. Once each time the page opens —
-    /// not again on the way back from a page it pushed, which it never left.
-    @State private var laid = false
-
-    /// No two neighbours the same length: two ribbons of slightly different
-    /// length read as two people (brief §5), and six as six rooms rather
-    /// than as a fringe.
-    private static let lengths: [CGFloat] = [56, 48, 62, 52, 58, 46]
-    /// The room's words under each ribbon. Grows with the reader's type, so
-    /// that at the largest sizes a name wraps rather than ending in an
-    /// ellipsis; the row scrolls, so a wider column only scrolls further.
-    /// The ribbons themselves are drawing, not type, and stay as they are.
-    @ScaledMetric(relativeTo: .footnote) private var column: CGFloat = 92
-    private static let ribbonWidth: CGFloat = 14
-    /// How far behind its left-hand neighbour each ribbon is laid in.
-    private static let stagger: Double = 0.08
-
-    var body: some View {
-        let rooms = model.state.rooms
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 0) {
-                ForEach(Array(rooms.enumerated()), id: \.element.id) { index, room in
-                    ribbon(room, index: index)
-                }
-            }
-            .padding(.horizontal, RibbonShape.textInset)
-        }
-        .scrollIndicators(.hidden)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Copy.yourRibbons)
-        .onAppear { laid = true }
-    }
-
-    /// One room's ribbon, and under it the room and where its ribbon lies.
-    /// In your ink there when ink is who you are in it, and in the accent
-    /// where it is not — a room of two, where nobody's ink is theirs.
-    private func ribbon(_ room: Room, index: Int) -> some View {
-        let name = model.displayName(of: room)
-        let lies = place(of: room)
-        let ink = model.myMembership(in: room)?.ink
-        let delay = Double(index) * Self.stagger
-        let here = room.id == model.currentRoom?.id
-        return Button {
-            onRoom(room.id)
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                // Laid in from the binding one after another, on the curve
-                // a note unfurls on; under reduce motion each only fades in
-                // where it hangs (`HangingRibbon`).
-                HangingRibbon(
-                    color: ink?.color ?? Palette.chartreuse,
-                    width: Self.ribbonWidth,
-                    length: hungFrom + Self.lengths[index % Self.lengths.count] + 40,
-                    laid: laid,
-                    delay: delay,
-                    motion: RibbonMotion.settle)
-                    // The room you are in hangs in full; the others a
-                    // little back, and say so with their names too.
-                    .opacity(here ? 1 : 0.55)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(name)
-                        .font(RibbonType.ui(14))
-                        .foregroundStyle(here ? Palette.text : Palette.text.opacity(0.7))
-                        .lineLimit(2)
-                    HStack(spacing: 5) {
-                        if let reading = model.openReading(in: room) {
-                            CampfireGlyph(state: model.fireState(of: reading), scale: reading.handiwork.scale, height: 12)
-                                .accessibilityHidden(true)
-                        }
-                        SmallCaps(lies, size: 11, color: Palette.text.opacity(here ? 0.7 : 0.55))
-                            .lineLimit(2)
-                    }
-                }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                // The words come with their ribbon. A change of light, so
-                // it keeps its curve under reduce motion as well.
-                .opacity(laid ? 1 : 0)
-                .animation(RibbonMotion.arrive.delay(laid ? delay : 0), value: laid)
-            }
-            // Air on the trailing side, so one room's words stop short of
-            // the next room's ribbon.
-            .padding(.trailing, 12)
-            .frame(width: column, alignment: .topLeading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.pressable)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Copy.ribbonSpoken(name, lies, ink: ink?.displayName))
-        .accessibilityHint(Copy.goesToThatRoom)
-        .accessibilityAddTraits(here ? [.isButton, .isSelected] : .isButton)
-    }
-
-    /// Where the room's ribbon lies (A30) as a chapter — "Mark 4" — or,
-    /// before anyone has closed the book having moved, the book; and with no
-    /// book open, between books.
-    private func place(of room: Room) -> String {
-        guard let reading = model.openReading(in: room) else { return Copy.betweenBooks }
-        if let left = model.ribbon(in: reading) {
-            return VerseAddress(bookID: reading.bookID, chapter: left.chapter, verse: left.verse).chapterFormatted
-        }
-        return Bible.book(id: reading.bookID)?.name ?? reading.bookID
     }
 }
 
@@ -947,8 +713,8 @@ struct CentredTextField: View {
 
     var body: some View {
         let focused = focus?.wrappedValue ?? ownFocus
-        TextField("", text: $text, prompt: Text(prompt).foregroundStyle(Palette.muted))
-            .font(RibbonType.ui(17))
+        TextField("", text: $text, prompt: Text(prompt).foregroundStyle(PageInk.muted))
+            .font(RibbonType.ui(18))
             .foregroundStyle(Palette.text)
             .multilineTextAlignment(centred ? .center : .leading)
             .keyboardType(keyboard)
@@ -958,17 +724,13 @@ struct CentredTextField: View {
             .submitLabel(submitLabel)
             .onSubmit(onSubmit)
             .focused(focus ?? $ownFocus)
-            .padding(.horizontal, RibbonShape.textInset)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .paper(.row)
-            // The field you are typing into says so. On paper this dark the
-            // caret was the only sign — a blinking point, and on a screen
-            // with two fields (an address, then a code) no sign at all of
-            // which one was listening. Its edge brightens under the caret,
-            // as the name's hairline does in the menu (A53).
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: 60)
+            .background(PageInk.field, in: RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous))
+            // The field you are typing into says so (A53).
             .overlay {
-                TileShape.row.shape
-                    .strokeBorder(Palette.text.opacity(focused ? 0.32 : 0), lineWidth: 1)
+                RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous)
+                    .strokeBorder(Palette.chartreuse.opacity(focused ? 0.8 : 0), lineWidth: 1.5)
                     .allowsHitTesting(false)
             }
             .animation(RibbonMotion.arrive, value: focused)

@@ -119,7 +119,9 @@ struct WhatsNewScreen: View {
                 // other — only the pictures on screen are drawn and moving;
                 // each starts when it arrives and stops when it goes.
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    SmallCaps(Copy.whatsNewHeading, size: 13)
+                    Text(Copy.whatsNewHeading)
+                        .font(RibbonType.uiMedium(18))
+                        .foregroundStyle(PageInk.muted)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($headingFocused)
                     ForEach(Array(releases.enumerated()), id: \.element.id) { place, release in
@@ -174,10 +176,9 @@ struct WhatsNewScreen: View {
             WayInButton(title: isHistory ? Copy.whatsNewHistoryDone : Copy.whatsNewDone, action: leave)
                 // Esc on a hardware keyboard leaves, as it closes the book.
                 .keyboardShortcut(.cancelAction)
-                .padding(.horizontal, 40)
-                .padding(.top, 12)
-                .padding(.bottom, 20)
-                .readableColumn(maxWidth: 460)
+                .padding(.horizontal, PageInk.margin)
+                .padding(.vertical, 8)
+                .readableColumn()
         }
         .room()
         // The system's way back for someone who cannot see the button: the
@@ -198,10 +199,10 @@ struct WhatsNewScreen: View {
     private func heading(of release: WhatsNewRelease, first: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if isHistory, let day = Copy.whatsNewReleased(release.released) {
-                SmallCaps(day, size: 13)
+                Text(day).font(RibbonType.ui(16)).foregroundStyle(PageInk.muted)
             }
             Text(Copy.whatsNewTitle(release.id))
-                .font(RibbonType.display(30))
+                .font(RibbonType.displayMedium(isHistory ? 28 : 40))
                 .foregroundStyle(Palette.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -240,14 +241,14 @@ private struct WhatsNewItemView: View {
                 .dynamicTypeSize(.large)
                 .accessibilityHidden(true)
             Text(title)
-                .font(RibbonType.uiMedium(19))
+                .font(RibbonType.displayMedium(22))
                 .foregroundStyle(Palette.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 16)
             Text(said)
-                .font(RibbonType.ui(16))
-                .foregroundStyle(Palette.muted)
-                .lineSpacing(3)
+                .font(RibbonType.ui(18))
+                .foregroundStyle(Palette.text.opacity(0.8))
+                .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
         }

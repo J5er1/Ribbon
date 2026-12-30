@@ -41,7 +41,7 @@ struct LeaveToolbar: View {
             if roomPaused {
                 // Over the page, like the line: on the bar's glass, never
                 // bare on the verses (A66).
-                SmallCaps(Copy.newNotesNeedTheRoom, size: 12)
+                QuietLine(Copy.newNotesNeedTheRoom)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .background(PageInk.raised, in: Capsule())
@@ -190,7 +190,7 @@ struct WriteComposer: View {
 
     private var composerBody: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SmallCaps(verse.formatted, size: 12)
+            QuietLine(verse.formatted)
             TextField("", text: $text, prompt: Text(Copy.whatYouWantToSay).foregroundStyle(Palette.muted), axis: .vertical)
                 .font(RibbonType.ui(16))
                 .foregroundStyle(Palette.text)
@@ -202,7 +202,7 @@ struct WriteComposer: View {
                 // height of its own letters.
                 Button { onCancel() } label: {
                     Text(Copy.takeBack)
-                        .font(RibbonType.ui(15))
+                        .font(RibbonType.ui(16))
                         .foregroundStyle(Palette.muted)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle().inset(by: -8))
@@ -214,7 +214,7 @@ struct WriteComposer: View {
                     guard !trimmed.isEmpty else { return }
                     onSave(trimmed)
                 } label: {
-                    SmallCaps(Copy.leaveIt, size: 13, color: Palette.chartreuse)
+                    QuietLine(Copy.leaveIt, color: Palette.chartreuse)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle().inset(by: -8))
                 }
@@ -254,21 +254,21 @@ struct SpeakControl: View {
             if storageFull {
                 // S25: a count about a device, not about a person.
                 Text(Copy.noRoomOnPhone(5))
-                    .font(RibbonType.ui(15))
+                    .font(RibbonType.ui(16))
                     .foregroundStyle(Palette.text)
                     .multilineTextAlignment(.center)
             } else if deniedRoute {
                 // Refused once: one route to Settings, then never asked
                 // again (S25).
                 Text(Copy.micNeeded)
-                    .font(RibbonType.ui(15))
+                    .font(RibbonType.ui(16))
                     .foregroundStyle(Palette.text)
                 Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
                     }
                 } label: {
-                    SmallCaps(Copy.openSettings, size: 13, color: Palette.chartreuse)
+                    QuietLine(Copy.openSettings, color: Palette.chartreuse)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle().inset(by: -8))
                 }
@@ -286,10 +286,9 @@ struct SpeakControl: View {
                 .frame(maxWidth: .infinity)
                 .animation(.linear(duration: 0.05), value: recorder.livePeaks.count)
 
-                SmallCaps(
+                QuietLine(
                     draggedAway ? Copy.letGoToDiscard : Copy.releaseToLeaveIt,
-                    size: 12,
-                    color: draggedAway ? Palette.muted : Palette.text.opacity(0.7))
+                    color: draggedAway ? PageInk.muted : Palette.text.opacity(0.7))
                     .contentTransition(.opacity)
             }
         }

@@ -7065,6 +7065,16 @@ I48. **The new look, "the open book" (2026-12-new-look).** The owner:
         margin outside the notes' marks. Verse 1 has its number.
       - A question comes up from the foot, on plates, where it was a card in
         the middle (amends A35).
+      - Settings pages are lines on the page with a hairline under each, where
+        they were tiles of glass (amends I47); the way back is a round button
+        at the foot. The leather foot is gone. Nothing outside a picture of a
+        page is set smaller than sixteen points.
+      - The group's page hangs everyone's ribbon at its head, each going to
+        its person, and says its settings as lines instead of sentences.
+        Changing group is on Together, not here.
+      - The iPhone says *group* where it said *room*, since a room could be
+        a couple, a small group or a youth group. What's new's history keeps
+        its words, and the code keeps `Room`. Android still says room.
 
 ## Licensed translations (decided: API.Bible)
 

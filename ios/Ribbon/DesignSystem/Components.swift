@@ -104,10 +104,11 @@ struct InkDot: View {
 /// control says exactly what happens.
 struct WayInButton: View {
     var title: String
+    var ready = true
     var action: () -> Void
 
     var body: some View {
-        Bookplate(title: title, action: action)
+        Bookplate(title: title, ready: ready, action: action)
     }
 }
 
@@ -122,12 +123,32 @@ struct QuietControl: View {
 
     var body: some View {
         Button(action: action) {
-            SmallCaps(title, size: 13, color: Palette.muted)
+            Text(title)
+                .font(RibbonType.uiMedium(16))
+                .foregroundStyle(PageInk.muted)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle().inset(by: -8))
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
+    }
+}
+
+/// A quiet word about something: when, whose, where. Sixteen points, the
+/// smallest the app sets (I48), where there were small caps at eleven.
+struct QuietLine: View {
+    var text: String
+    var color: Color
+
+    init(_ text: String, color: Color = PageInk.muted) {
+        self.text = text
+        self.color = color
+    }
+
+    var body: some View {
+        Text(text)
+            .font(RibbonType.ui(16))
+            .foregroundStyle(color)
     }
 }
 

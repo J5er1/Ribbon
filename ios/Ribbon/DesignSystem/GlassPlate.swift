@@ -6,100 +6,7 @@ import SwiftUI
 // cover for the foot of a screen, and the stone the fire stands on — the
 // glass things lie on real ones.
 
-/// What a tile is made of. Paper, on the room; glass, on a page of
-/// settings (I47).
-enum TileFinish {
-    case paper
-    case glass
-}
-
-private struct TileFinishKey: EnvironmentKey {
-    static let defaultValue = TileFinish.paper
-}
-
-extension EnvironmentValues {
-    var tileFinish: TileFinish {
-        get { self[TileFinishKey.self] }
-        set { self[TileFinishKey.self] = newValue }
-    }
-}
-
-/// A tile of glass in a tile's shape: dark and warm, edged a shade lighter.
-/// Flat (I47: the owner had *"too many gradients"*).
-struct GlassTile<S: InsettableShape>: View {
-    var shape: S
-
-    var body: some View {
-        ZStack {
-            shape.fill(Color(hex: "1A1611"))
-            shape.strokeBorder(Palette.text.opacity(0.09), lineWidth: 1)
-        }
-    }
-}
-
-// MARK: - Leather (I47)
-
-/// The foot of the book (I47): its leather cover across the foot of the
-/// screen, the grain in it, stitched a few points in from the edge, and the
-/// pages' gilt edge along the top — where the ribbon comes out. The glass
-/// is for the things on it; the cover is the thing they lie on.
-struct LeatherPlate: View {
-    /// Its top corners, rounded almost to a half pill (*"make it almost a
-    /// half pill shape"*).
-    static let radius: CGFloat = 48
-
-    var body: some View {
-        let shape = UnevenRoundedRectangle(
-            topLeadingRadius: Self.radius, topTrailingRadius: Self.radius, style: .continuous)
-        ZStack(alignment: .top) {
-            // The hide and its grain, a shade lighter where the light
-            // falls along its top. Dim: the owner found it *"too ai
-            // gradient"* bright, then asked for it *"dimmer instead of
-            // getting rid of it"*.
-            LinearGradient(
-                colors: [Color(hex: "2A1D15"), Color(hex: "1D140E")],
-                startPoint: .top, endPoint: .bottom)
-            Image("PaperGrain")
-                .resizable(resizingMode: .tile)
-                .opacity(0.30)
-                .blendMode(.overlay)
-            Image("PaperGrain")
-                .resizable(resizingMode: .tile)
-                .scaleEffect(1.9, anchor: .topLeading)
-                .opacity(0.14)
-                .blendMode(.multiply)
-            Stitching(radius: Self.radius - 9)
-            // Deep at its foot: the cover goes into the dark at the bottom
-            // of the phone (*"add a deep dark gradient on the bottom"*).
-            LinearGradient(
-                colors: [.clear, Color.black.opacity(0.7)],
-                startPoint: UnitPoint(x: 0.5, y: 0.35), endPoint: .bottom)
-            // The gilt edge of the pages, along the top, round its corners
-            // and on down the phone's edges (*"the yellow wrapping the phone
-            // edge"*), going into the dark with the cover.
-            shape
-                .strokeBorder(Color(hex: "C9A24A"), lineWidth: 2)
-                .mask {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.3),
-                            .init(color: .clear, location: 1),
-                        ],
-                        startPoint: .top, endPoint: .bottom)
-                }
-        }
-        .clipShape(shape)
-        .shadow(color: .black.opacity(0.5), radius: 14, y: -6)
-        .ignoresSafeArea(edges: .bottom)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// The top of the page, under the clock (I48): the ground, so that the words
-/// go into the dark before they reach it. It was a strip of stitched leather
-/// (I47), which the open book has no use for.
+/// The page going into the dark under the clock.
 struct PageHead: View {
     /// As tall as the status bar, and the fade under it.
     static func height(safeTop: CGFloat) -> CGFloat { max(safeTop, 20) + 14 }
@@ -114,33 +21,6 @@ struct PageHead: View {
             startPoint: .top, endPoint: .bottom)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-    }
-}
-
-/// A line of stitching round the cover, a few points in, round its corners:
-/// the thread, and the shadow each stitch leaves in the leather.
-private struct Stitching: View {
-    var radius: CGFloat
-
-    var body: some View {
-        Canvas { context, size in
-            let inset: CGFloat = 9
-            let r = min(radius, (size.width - inset * 2) / 2)
-            var path = Path()
-            path.move(to: CGPoint(x: inset, y: size.height))
-            path.addLine(to: CGPoint(x: inset, y: inset + r))
-            path.addArc(
-                center: CGPoint(x: inset + r, y: inset + r), radius: r,
-                startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
-            path.addLine(to: CGPoint(x: size.width - inset - r, y: inset))
-            path.addArc(
-                center: CGPoint(x: size.width - inset - r, y: inset + r), radius: r,
-                startAngle: .degrees(270), endAngle: .degrees(360), clockwise: false)
-            path.addLine(to: CGPoint(x: size.width - inset, y: size.height))
-            let dash = StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: [5, 4])
-            context.stroke(path.offsetBy(dx: 0, dy: 1), with: .color(.black.opacity(0.6)), style: dash)
-            context.stroke(path, with: .color(Color(hex: "C9A86A").opacity(0.55)), style: dash)
-        }
     }
 }
 

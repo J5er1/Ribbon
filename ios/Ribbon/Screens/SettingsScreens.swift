@@ -63,9 +63,8 @@ struct TextSettingsScreen: View {
         var chapters: [TranslationID: ScriptureChapter] = [:]
     }
 
-    /// The bar RibbonScreen draws over its scroll (I44): the page passes
-    /// under it, but what can be seen of the strip starts at its foot.
-    private static let barHeight: CGFloat = 52
+    /// Nothing stands over the top of the page now (I48).
+    private static let barHeight: CGFloat = 0
 
     var body: some View {
         let place = readingPlace
@@ -73,27 +72,13 @@ struct TextSettingsScreen: View {
         let faceSpecimen = typefaceSpecimen(at: place)
         let settings = model.settings
         let face = settings.face
-        RibbonScreen(title: Copy.textAndTranslation, lede: Copy.textLede, onBack: { dismiss() }) {
+        RibbonScreen(title: Copy.thePage, lede: Copy.textLede, onBack: { dismiss() }) {
             VStack(alignment: .leading, spacing: 28) {
-                // The footnote says which verse the rows are showing, and
-                // only when one of them is showing it.
-                SettingsGroup(
-                    title: Copy.translation, detail: Copy.translationIsYours,
-                    footnote: specimens.isEmpty ? nil : Copy.specimenAt(place.formatted)
-                ) {
-                    // Bundled translations always; licensed ones appear the
-                    // day their edition is configured on the proxy — never
-                    // as a dead row.
-                    ForEach(model.availableTranslations) { translation in
-                        SettingChoice(
-                            translation.displayName,
-                            subtitle: translation.isBundled ? Copy.bundledSub : Copy.streamsSub,
-                            specimen: specimens[translation.id],
-                            chosen: model.words(room: model.currentRoom) == translation.id
-                        ) {
-                            model.setTranslation(translation.id)
-                        }
-                    }
+                VStack(alignment: .leading, spacing: 14) {
+                    strip(at: place)
+                        .padding(.horizontal, -RibbonShape.screenMargin)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stripFrame = $0 }
+                    sizeControl(settings, face: face)
                 }
 
                 // A typeface is chosen by reading it, too (A69): your verse
@@ -116,12 +101,28 @@ struct TextSettingsScreen: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 14) {
-                    strip(at: place)
-                        .padding(.horizontal, -RibbonShape.screenMargin)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stripFrame = $0 }
-                    pageGroup(settings, face: face)
+                // The footnote says which verse the rows are showing, and
+                // only when one of them is showing it.
+                SettingsGroup(
+                    title: Copy.translation, detail: Copy.translationIsYours,
+                    footnote: specimens.isEmpty ? nil : Copy.specimenAt(place.formatted)
+                ) {
+                    // Bundled translations always; licensed ones appear the
+                    // day their edition is configured on the proxy — never
+                    // as a dead row.
+                    ForEach(model.availableTranslations) { translation in
+                        SettingChoice(
+                            translation.displayName,
+                            subtitle: translation.isBundled ? Copy.bundledSub : Copy.streamsSub,
+                            specimen: specimens[translation.id],
+                            chosen: model.words(room: model.currentRoom) == translation.id
+                        ) {
+                            model.setTranslation(translation.id)
+                        }
+                    }
                 }
+
+                pageGroup(settings, face: face)
             }
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { screenFrame = $0 }
@@ -131,7 +132,7 @@ struct TextSettingsScreen: View {
         .overlay(alignment: .top) {
             if pinned {
                 strip(at: place)
-                    .padding(.top, Self.barHeight)
+                    .background { Palette.ground.ignoresSafeArea(edges: .top) }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     .transition(.opacity)
@@ -141,7 +142,26 @@ struct TextSettingsScreen: View {
         .task(id: streamedKey(at: place)) { await readStreamed(at: place) }
     }
 
-    /// The page group's controls (A68, A69): five sliders, then the three
+    /// The size, straight under the page it changes (I48).
+    private func sizeControl(_ settings: AppSettings, face: PageFace) -> some View {
+        // Drawn, not the system's (I41); said as a size in points, a
+        // measure of type.
+        SettingControl(Copy.textSize, subtitle: Copy.textSizeSub) {
+            RibbonSlider(
+                index: write(PageType.sizeIndex(of: settings.scriptureSize)) { s, i in s.scriptureSize = PageType.size(at: i) },
+                count: PageType.sizePositions,
+                label: Copy.textSize,
+                spoken: { Copy.textSizeValue(PageType.size(at: $0)) },
+                onHold: hold { s, i in s.scriptureSize = PageType.size(at: i) }
+            ) {
+                SliderEnd.letters("A", size: 13, face: face)
+            } trailing: {
+                SliderEnd.letters("A", size: 21, face: face)
+            }
+        }
+    }
+
+    /// The page group's controls (A68, A69): four more sliders, then the three
     /// switches. Each slider moves through its scale's positions; while one
     /// is held the strip shows what it would make, and it is written once
     /// when the finger lifts.
@@ -153,22 +173,7 @@ struct TextSettingsScreen: View {
         let margins = PageType.marginScale
         let lineHeight = PageType.lineHeightHundredths(saved: settings.lineHeightHundredths, legacyStep: settings.lineSpacingStep)
         let weight = PageType.weight(saved: settings.pageWeight, legacyStep: settings.weightStep)
-        SettingsGroup(title: Copy.thePage, detail: Copy.thePageIsYours) {
-            // Drawn, not the system's (I41); said as a size in points, a
-            // measure of type.
-            SettingControl(Copy.textSize, subtitle: Copy.textSizeSub) {
-                RibbonSlider(
-                    index: write(PageType.sizeIndex(of: settings.scriptureSize)) { s, i in s.scriptureSize = PageType.size(at: i) },
-                    count: PageType.sizePositions,
-                    label: Copy.textSize,
-                    spoken: { Copy.textSizeValue(PageType.size(at: $0)) },
-                    onHold: hold { s, i in s.scriptureSize = PageType.size(at: i) }
-                ) {
-                    SliderEnd.letters("A", size: 13, face: face)
-                } trailing: {
-                    SliderEnd.letters("A", size: 21, face: face)
-                }
-            }
+        SettingsGroup(title: Copy.spacingAndVerses, detail: Copy.thePageIsYours) {
             SettingControl(Copy.lineSpacing, subtitle: Copy.lineSpacingSub) {
                 RibbonSlider(
                     index: write(lineHeights.index(of: lineHeight)) { s, i in s.setLineHeight(lineHeights.value(at: i)) },
@@ -547,7 +552,7 @@ struct NotificationSettingsScreen: View {
     @State private var allowed = true
 
     var body: some View {
-        RibbonScreen(title: Copy.notifications, lede: Copy.notificationsLede, onBack: { dismiss() }) {
+        RibbonScreen(title: Copy.whatYoureTold, lede: Copy.notificationsLede, onBack: { dismiss() }) {
             VStack(alignment: .leading, spacing: 28) {
                 if !allowed && model.state.hasAskedAboutNotifications {
                     // The OS is silencing it (S19): one line admitting so,
@@ -563,7 +568,7 @@ struct NotificationSettingsScreen: View {
                             }
                         }
                     }
-                    .padding(.horizontal, RibbonShape.textInset)
+                    .padding(.horizontal, 18)
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .paper(.row)
@@ -711,7 +716,7 @@ struct DownloadsScreen: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        RibbonScreen(title: Copy.downloads, lede: Copy.downloadsLede, onBack: { dismiss() }) {
+        RibbonScreen(title: Copy.downloadsTitle, lede: Copy.downloadsLede, onBack: { dismiss() }) {
             SettingsGroup(title: Copy.onThisPhone, footnote: Copy.voiceNotesPolicy) {
                 ForEach(model.availableTranslations) { translation in
                     SettingValue(

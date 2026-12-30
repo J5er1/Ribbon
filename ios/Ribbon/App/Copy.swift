@@ -20,7 +20,7 @@ enum Copy {
     // MARK: Onboarding (S17 / §6.1)
     static let tagline = "Read it together."
     static let whoIsReading = "Who's reading with you?"
-    static let startARoom = "Start a room"
+    static let startARoom = "Start a group"
     static let haveAnInvite = "I have an invite"
     static let yourName = "Your name"
     /// The name field's own control, in the joiner's voice (S16/S17).
@@ -93,8 +93,8 @@ enum Copy {
     static func theJarSpoken(_ books: [String]) -> String {
         books.isEmpty ? "The jar" : "The jar: " + books.joined(separator: ", ")
     }
-    static let opensTheJar = "Opens every book this room has finished"
-    static let theJarLede = "Every book this room has finished, kept in one jar."
+    static let opensTheJar = "Opens every book this group has finished"
+    static let theJarLede = "Every book this group has finished, kept in one jar."
     /// The one gesture the front door teaches, said once until it has been
     /// done (ledger A48).
     static let pullTheFireUp = "Pull the fire up to open the book"
@@ -108,32 +108,32 @@ enum Copy {
     // The foot's drawer (I47).
     static let moreForThisBook = "More for this book"
     static let open = "open"
-    static let quietDayDetail = "The fire is banked for the room today."
-    static let quietDayHold = "Hold to bank the fire for the room today."
+    static let quietDayDetail = "The fire is banked for the group today."
+    static let quietDayHold = "Hold to bank the fire for the group today."
     static let quietDayMarked = "You marked today quiet."
     static let startAnotherBook = "Start another book"
     // The chooser's way to the books of rooms you are no longer in (I47).
     static let readBeforeElsewhere = "Read before, elsewhere"
     // Putting a book on the shelf, and taking it off (I47), each asked.
     static func putOnTheShelfQuestion(_ book: String) -> String {
-        "Put \(book) on the shelf? Its fire becomes an ember in the room's jar, for everyone."
+        "Put \(book) on the shelf? Its fire becomes an ember in the group's jar, for everyone."
     }
     static let takeOffTheShelf = "Take it off the shelf"
     static func takeOffTheShelfQuestion(_ book: String) -> String {
-        "Take \(book) off the shelf? It goes from the jar for everyone in the room, with every note and mark left in it."
+        "Take \(book) off the shelf? It goes from the jar for everyone in the group, with every note and mark left in it."
     }
     static let takeItOff = "Take it off"
     static let keepIt = "Keep it"
     static let notYet = "Not yet"
-    static let readBeforeElsewhereLede = "Books you finished in rooms you have left. Each keeps its record here, and any of them can be read again in this room."
-    static let startAnotherDetail = "Choose the room's next book."
+    static let readBeforeElsewhereLede = "Books you finished in groups you have left. Each keeps its record here, and any of them can be read again in this group."
+    static let startAnotherDetail = "Choose the group's next book."
     static let whatIsBehindTheRibbon = "What is behind the ribbon"
     static let whatIsBehindTheRibbonDetail = "Where everyone is, and what has been left."
     static func leftYouNotes(_ names: [String]) -> String {
         let who = names.count <= 1 ? (names.first ?? "") : names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "")
         return "\(who) left you notes."
     }
-    static let roomPaused = "The room is paused. It can be started again any time."
+    static let roomPaused = "The group is paused. It can be started again any time."
     static func readRecently(_ name: String, _ phrase: String) -> String { "\(name) read \(phrase)" }
     static func leftYouANote(_ name: String, _ verse: String) -> String { "\(name) left you a note at \(verse)" }
     static func leftYouAVoiceNote(_ name: String, _ verse: String) -> String { "\(name) left you a voice note at \(verse)" }
@@ -142,14 +142,14 @@ enum Copy {
     /// What the room header's two controls do, for a screen reader. iOS
     /// states the consequence (a hint); Android's click label states the
     /// action. Same fact, each platform's grammar.
-    static let opensYourRooms = "Opens your rooms"
+    static let opensYourRooms = "Opens your groups"
     static let opensYourAccount = "Opens your account and settings"
     // The room's foot (I47): the book's ribbon, your rooms, and you.
     static let pullTheRibbon = "pull the ribbon"
     static let pullTheRibbonHint = "Or pull the ribbon up"
     static let roomIsPausedShort = "Paused"
     static func chapterLine(_ chapter: Int) -> String { "Chapter \(chapter)" }
-    static func yourRoomsSpoken(_ room: String) -> String { "\(room). Your rooms" }
+    static func yourRoomsSpoken(_ room: String) -> String { "\(room). Your groups" }
     static let youAndYourSettings = "You, and your settings"
 
     // MARK: Reading (S02–S06)
@@ -231,7 +231,7 @@ enum Copy {
     static func inkNamed(_ name: String) -> String { "\(name) ink" }
     static let edit = "edit"
     static let remove = "remove"
-    static let newNotesNeedTheRoom = "New notes need the room started again."
+    static let newNotesNeedTheRoom = "New notes need the group started again."
     /// The third person arriving turns colour into identity (§4.5). Said
     /// once, in the room, as a row you can act on.
     static let pickAnInk = "Colour is a person now. Pick your ink."
@@ -260,7 +260,7 @@ enum Copy {
     static let originalNotOnItsOwn = "not said on its own"
     /// S06 · the original (A60): the heading over how each version read in
     /// the room says the same words.
-    static let originalInThisRoom = "In this room"
+    static let originalInThisRoom = "In this group"
     /// S06 · the original (A60): who reads a version, when it is you.
     static let originalYou = "you"
     /// S06 · the original (A62): names and versions said together, the way
@@ -322,11 +322,11 @@ enum Copy {
 
     // The room's own question (A75). Whose it is is said, as "Ruth banked
     // the fire" is: asking is done in the open.
-    static let askTheRoom = "Ask the room a question"
-    static let askTheRoomField = "Your question for the room"
+    static let askTheRoom = "Ask the group a question"
+    static let askTheRoomField = "Your question for the group"
     static let yourQuestion = "Your question"
     static func questionFrom(_ name: String) -> String { "\(name)'s question" }
-    static let someoneAskedFirst = "Someone in the room asked one here first."
+    static let someoneAskedFirst = "Someone in the group asked one here first."
 
     // MARK: The shelf and embers (S10/S11)
     static let startAnother = "Start another"
@@ -343,15 +343,15 @@ enum Copy {
     static func aVoiceNoteAt(_ verse: String) -> String { "Voice note at \(verse)" }
     static func aNoteAt(_ verse: String) -> String { "Note at \(verse)" }
     static let whatYouLeft = "What you left"
-    static let nothingLeftHereYet = "Nothing left in this room yet."
+    static let nothingLeftHereYet = "Nothing left in this group yet."
     static let notYetFound = "not yet found"
     static func inkSpoken(yours: Bool, _ ink: String) -> String { (yours ? "Your ink" : "Their ink") + ", " + ink }
     /// A person whose name this phone has never learned, or who has
     /// deleted their account and left their notes behind (§6.8).
     static let someone = "Someone"
     static let changeYourInk = "Change your ink"
-    static let leaveThisRoom = "Leave this room"
-    static let leaveRoomConfirm = "Leave this room? You'll keep the books on your shelf."
+    static let leaveThisRoom = "Leave this group"
+    static let leaveRoomConfirm = "Leave this group? You'll keep the books on your shelf."
     static let leaveNotesQuestion = "Leave your notes behind? They were left for the other person."
     static let leaveThem = "Leave them"
     static let takeThemBack = "Take them back"
@@ -378,20 +378,20 @@ enum Copy {
     }
 
     // MARK: Rooms (S14/S15/S16)
-    static let startARoomControl = "Start a room"
+    static let startARoomControl = "Start a group"
     static let you = "You"
     static let paused = "paused"
-    static let roomName = "Room name"
+    static let roomName = "Group name"
     /// The room-name field's placeholder: naming a room is never required.
     static let optional = "Optional"
     /// The link, handed to whatever the two of them already use to talk
     /// (S15). The control says exactly what happens.
     static let sendTheInvite = "Send the invite"
-    static let nameThisRoom = "Name this room"
-    static let roomHoldsTwelve = "A room holds twelve. Start another for the rest."
+    static let nameThisRoom = "Name this group"
+    static let roomHoldsTwelve = "A group holds twelve. Start another for the rest."
     /// The same fact, said to the person arriving — "the rest" are the
     /// inviter's people, not theirs.
-    static let roomFullForJoiner = "This room is full. Ask them to start another."
+    static let roomFullForJoiner = "This group is full. Ask them to start another."
     static let inviteExpired = "This invite has expired. Ask for a new one."
     /// "We couldn't find" was the app talking about itself. The invite is
     /// what is gone.
@@ -413,32 +413,32 @@ enum Copy {
     /// swipe. (The line-spacing picker's "Close" is a measure, not a way
     /// out, and stays its own word.)
     static let close = "Close"
-    static let inviteNeedsSignIn = "Sign in first, so the link can bring them to your room."
+    static let inviteNeedsSignIn = "Sign in first, so the link can bring them to your group."
     static let pasteInvitePrompt = "Paste the link they sent you"
     static let thatLinkIsntAnInvite = "That doesn't look like an invite link."
     /// The line over the paste field (S15/S17). The link is the whole
     /// mechanism: tapping it is the way in, and pasting is only there for
     /// when the link was sent somewhere this device can't tap it from.
-    static let openTheLink = "Open the link they sent you. It brings you straight into their room."
+    static let openTheLink = "Open the link they sent you. It brings you straight into their group."
     /// The quiet way out of the invite question, and out of every dead end
     /// in the join thread (S16/S17) — never a step without a way out.
-    static let startARoomInstead = "Start a room instead"
+    static let startARoomInstead = "Start a group instead"
 
     // MARK: Being found (A72) — a room that everyone in it has opened, a
     // person who chose to be seen, and a stranger asking. Nobody walks in,
     // nobody is told no, and nothing here is ever a number.
-    static let findARoom = "Find a room"
-    static let findARoomLede = "Rooms whose people have chosen to be found. Ask, and anyone inside can let you in."
-    static let findPrompt = "A book, or a room's name"
-    static let noRoomIsOpenYet = "No room is open to be found yet."
+    static let findARoom = "Find a group"
+    static let findARoomLede = "Groups whose people have chosen to be found. Ask, and anyone inside can let you in."
+    static let findPrompt = "A book, or a group's name"
+    static let noRoomIsOpenYet = "No group is open to be found yet."
     static let nothingOpenMatches = "Nothing open matches that."
     static let people = "People"
-    static let openRooms = "Open rooms"
+    static let openRooms = "Open groups"
     /// A found room with no name, called by the people in it who chose to
     /// be found — "Ruth, Ann and Sam" — or, with nobody, by what it is.
     static func roomOf(_ names: [String]) -> String {
         switch names.count {
-        case 0: return "A room with no name"
+        case 0: return "A group with no name"
         case 1: return names[0]
         default: return names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
         }
@@ -449,18 +449,18 @@ enum Copy {
     static let asked = "asked"
     static let askLinePrompt = "Say something, if you like"
     static let ask = "Ask"
-    static let youAsked = "You asked. Anyone in the room can let you in."
+    static let youAsked = "You asked. Anyone in the group can let you in."
     static let takeBackYourAsk = "Take back your ask"
-    static let foundRoomIsFull = "This room is full."
-    static let roomIsNotOpen = "This room isn't open any more."
-    static let askNeedsBeingFound = "To ask, let yourself be found first, so the room can see who is asking."
+    static let foundRoomIsFull = "This group is full."
+    static let roomIsNotOpen = "This group isn't open any more."
+    static let askNeedsBeingFound = "To ask, let yourself be found first, so the group can see who is asking."
     static let askedEnough = "You have asks waiting already. Take one back to ask here."
     static let beingFound = "Being found"
-    static let beingFoundSub = "Whether people outside your rooms can find you"
+    static let beingFoundSub = "Whether people outside your groups can find you"
     /// Being found's state on its row in You, in small caps.
     static let on = "on"
     static let off = "off"
-    static let beingFoundLede = "Off unless you turn it on. When it is on, anyone on Ribbon can find your name, your face and one line in your own words. Nothing else: not your rooms, not your notes."
+    static let beingFoundLede = "Off unless you turn it on. When it is on, anyone on Ribbon can find your name, your face and one line in your own words. Nothing else: not your groups, not your notes."
     static let letPeopleFindYou = "Let people find you"
     static let thirteenOrOlderQuestion = "Being found is for people thirteen or older."
     static let iAmThirteenOrOlder = "I'm thirteen or older"
@@ -471,35 +471,35 @@ enum Copy {
     /// The room's own switch (A72). A yes alone opens nothing: the room
     /// opens once everyone in it has said yes, and who has not is never
     /// named.
-    static let letThisRoomBeFound = "Let this room be found"
+    static let letThisRoomBeFound = "Let this group be found"
     static let roomOpensWhenEveryone = "Found only once everyone in it says yes."
     static let youSaidYesWaiting = "You said yes. It opens once everyone has."
     static let roomIsOpen = "Open. People can find it and ask to join."
-    static let aLineAboutThisRoom = "A line about this room"
+    static let aLineAboutThisRoom = "A line about this group"
     static let roomLinePrompt = "What you're reading, and who is welcome"
     static func askedToJoin(_ name: String) -> String { "\(name) asked to join." }
     static let letThemIn = "Let them in"
     static let notNow = "Not now"
-    static let roomsTheyveOpened = "Rooms they're in"
+    static let roomsTheyveOpened = "Groups they're in"
     static let block = "Block"
     static func blockQuestion(_ name: String) -> String {
-        "Block \(name)? You stop seeing each other outside the rooms you share. Neither of you is told."
+        "Block \(name)? You stop seeing each other outside the groups you share. Neither of you is told."
     }
     static let report = "Report"
-    static let reportThisRoom = "Report this room"
+    static let reportThisRoom = "Report this group"
     static let reportQuestion = "Tell the people who run Ribbon about this? Nobody else sees it."
     static let reported = "Thank you. It has been passed on."
 
     // MARK: Closing a room (§6.8, A73) — everyone agrees, or a month of
     // quiet and one person asks. No retention offer, no "are you sure?
     // you'll lose everything": nothing is lost, and everyone keeps the shelf.
-    static let closeThisRoom = "Close this room"
-    static let closeQuestion = "Close this room? It closes once everyone in it has said yes, and everyone keeps the whole shelf as a file."
-    static let closeQuestionQuiet = "This room has been quiet for a month, so it closes now, for everyone. Everyone keeps the whole shelf as a file."
-    static let closeQuestionNow = "Everyone else in this room has said yes, so it closes now, for everyone. Everyone keeps the whole shelf as a file."
-    static let youAskedToClose = "You asked to close this room. It closes once everyone has."
+    static let closeThisRoom = "Close this group"
+    static let closeQuestion = "Close this group? It closes once everyone in it has said yes, and everyone keeps the whole shelf as a file."
+    static let closeQuestionQuiet = "This group has been quiet for a month, so it closes now, for everyone. Everyone keeps the whole shelf as a file."
+    static let closeQuestionNow = "Everyone else in this group has said yes, so it closes now, for everyone. Everyone keeps the whole shelf as a file."
+    static let youAskedToClose = "You asked to close this group. It closes once everyone has."
     static let takeItBack = "Take it back"
-    static let closedRooms = "Rooms that have closed"
+    static let closedRooms = "Groups that have closed"
     static let keepTheShelf = "Keep the shelf"
     static let keepTheShelfSub = "Every book, note, mark and card, as a file"
 
@@ -515,8 +515,8 @@ enum Copy {
     }
     static func youLeftTheRibbonAt(_ reference: String) -> String { "You left the ribbon at \(reference)." }
     // What is behind the ribbon (I47).
-    static let theRibbonSpoken = "The ribbon: where everyone is, and what the room has left"
-    static let ribbonListLede = "Where everyone is, and what the room has left in the book."
+    static let theRibbonSpoken = "The ribbon: where everyone is, and what the group has left"
+    static let ribbonListLede = "Where everyone is, and what the group has left in the book."
     static let whereEveryoneIs = "Where everyone is"
     static func inThis(_ heading: String) -> String { "In \(heading)" }
     static func elsewhereIn(_ book: String) -> String { "Elsewhere in \(book)" }
@@ -537,16 +537,16 @@ enum Copy {
     static func chapterYouAreHereWithRibbon(_ heading: String) -> String { "\(heading), where you are and where the ribbon is" }
 
     // MARK: The menu (S14 + S18 — two root screens, ledger A29)
-    static let rooms = "Rooms"
-    static let thisRoom = "This room"
+    static let rooms = "Groups"
+    static let thisRoom = "This group"
     static let account = "Account"
-    static let roomLede = "Who is in it, what it tells you, and the rooms you are in."
-    static let yourRooms = "Your rooms"
+    static let roomLede = "Who is in it, what it tells you, and the groups you are in."
+    static let yourRooms = "Your groups"
     static let howYouRead = "How you read"
     @MainActor static var thisPhone: String { "This \(deviceNoun)" }
     static let yourAccount = "Your account"
-    static let yourFaceReason = "Your name and face are what the room sees."
-    static let addAPortraitReason = "Your name and face are what the room sees. Tap to add one."
+    static let yourFaceReason = "Your name and face are what the group sees."
+    static let addAPortraitReason = "Your name and face are what the group sees. Tap to add one."
     static let tapToChange = "Tap to change"
     /// Inviting someone to the room you are already in (S15). The room
     /// screen's own line only appears while a room of one still has its
@@ -561,16 +561,16 @@ enum Copy {
     /// here could not do — the link landed on a laptop, or in a thread this
     /// phone can't open. So this one states the fact and lets the field's
     /// own prompt do the asking.
-    static let theLinkBringsYouIn = "The link they sent you brings you into their room."
+    static let theLinkBringsYouIn = "The link they sent you brings you into their group."
     /// The room with no name and no members but you (S15) — a room is
     /// named by whoever is in it, and until somebody is, this.
-    static let yourRoom = "Your room"
+    static let yourRoom = "Your group"
     /// The way back out of a pushed screen: the name the drawn chevron
     /// answers to, and the word on the menu's own way out of a dead invite.
     static let back = "Back"
 
     // MARK: Sign-in (§6.10) — an emailed code, no passwords.
-    static let accountReason = "An account carries your room between phones."
+    static let accountReason = "An account carries your group between phones."
     static let yourEmail = "Your email"
     static let sendTheCode = "Send the code"
     static let codeOnItsWay = "A code is on its way to your email."
@@ -605,9 +605,9 @@ enum Copy {
     /// S20 (A68): what Text is about, now that the page has more to set
     /// than a subtitle can list.
     static let textSub = "Translation, typeface, and how the page is set"
-    static let notificationsSub = "Per room, and your quiet hours"
+    static let notificationsSub = "Per group, and your quiet hours"
     @MainActor static var downloadsSub: String { "What Scripture is held on this \(deviceNoun)" }
-    static let planSub = "What your room has"
+    static let planSub = "What your group has"
     // The lede under each screen's title: what the screen is, in a sentence.
     static let textLede = "How Scripture sets on the page."
     /// Said under the version, S20 (A60, reversing A42): it is yours again,
@@ -615,8 +615,8 @@ enum Copy {
     /// no one.
     static let translationIsYours = "Yours alone. A mark lands on the same words in theirs."
     static let thePageIsYours = "Yours alone. Nobody else's page moves."
-    static let notificationsLede = "Every room asks for something different. These are per room."
-    static let planLede = "What your room has."
+    static let notificationsLede = "Every group asks for something different. These are per group."
+    static let planLede = "What your group has."
     @MainActor static var downloadsLede: String { "What is on this \(deviceNoun), and what isn't." }
     static let thePage = "The page"
     static let typeface = "Typeface"
@@ -665,9 +665,9 @@ enum Copy {
     static let whenTheyOpenTheBook = "When they open the book"
     static let thinkingOfYou = "Thinking of you"
     static let quietHours = "Quiet hours"
-    static let startTheRoomAgain = "Start the room again"
+    static let startTheRoomAgain = "Start the group again"
     /// S22 (A71): free for now, every room and every book.
-    static let freeForNow = "Ribbon is free for now: every room, of two or of twelve, and every book."
+    static let freeForNow = "Ribbon is free for now: every group, of two or of twelve, and every book."
     static let manageInStore = "Manage in the App Store"
 
     /// The three stops of the line-spacing control (S20). "Close" here is a
@@ -731,7 +731,7 @@ enum Copy {
     /// The flyleaf (A67): the section of ribbons under your name.
     static let yourRibbons = "Your ribbons"
     /// The flyleaf (A67): what the ribbons are, said once under them.
-    static let yourRibbonsFootnote = "One for each room you read in, left where that room left it."
+    static let yourRibbonsFootnote = "One for each group you read in, left where that group left it."
     /// The flyleaf (A67): a room's ribbon with no book open in that room.
     static let betweenBooks = "between books"
     /// The flyleaf (A67): one ribbon, spoken — the room, where its ribbon
@@ -741,7 +741,7 @@ enum Copy {
         return "\(room). \(place). Your ink there is \(ink)."
     }
     /// The flyleaf (A67): what touching a ribbon does.
-    static let goesToThatRoom = "Goes to that room"
+    static let goesToThatRoom = "Goes to that group"
     /// Your shelf (A67): every book you have finished, in every room.
     static let yourShelf = "Your shelf"
     /// Your shelf (A67): who a book was read with, by first name, the rest
@@ -775,7 +775,7 @@ enum Copy {
     static let roomPlan = "[What the room has](ribbon-room-menu://plan), and what it could, is on a page of its own."
     static func roomInk(_ ink: String) -> String { "In this room you write in [\(ink)](ribbon-room-menu://ink)." }
     static let colophonLede = "The last page of a book says how it was made. This is how yours is: tap an underlined word to change it."
-    static let yourJarLede = "Every book you have finished, in every room."
+    static let yourJarLede = "Every book you have finished, in every group."
     static func colophonPages(face: String, size: Int, version: String) -> String {
         "Your pages are set in [\(face)](ribbon-you://text) at [\(size) point](ribbon-you://text), from the [\(version)](ribbon-you://text)."
     }
@@ -788,7 +788,7 @@ enum Copy {
     }
     /// Your name's colour (I47), in the colophon and its chooser.
     static func colophonName(_ colour: String) -> String {
-        "The room greets you with your name in [\(colour)](ribbon-you://name)."
+        "The group greets you with your name in [\(colour)](ribbon-you://name)."
     }
     static let yourPicturesColour = "your picture's colour"
     static let ivory = "ivory"
@@ -878,7 +878,7 @@ enum Copy {
     // MARK: Failure surfaces (S25) — name what happened, name what didn't,
     // offer the one action that helps. No "oops," no "sorry," no error codes.
     static let signInCodeWrong = "That code didn't work. Try again, or send a new one."
-    static let cardDeclined = "The card was declined. Nothing changed in your room."
+    static let cardDeclined = "The card was declined. Nothing changed in your group."
     static func bookNotDownloaded(_ book: String) -> String { "\(book) isn't downloaded yet. It'll finish on Wi-Fi." }
     /// A licensed chapter that would not stream (ledger A45): the page says
     /// so where the words would be, and offers the one thing that helps.
@@ -991,7 +991,7 @@ enum Copy {
         "The word you hold, in Hebrew or Greek, sits on its own ground above the toolbar, set larger, with no verse running through it."
     /// What's new (A61): the one way on, pinned at the foot. It says where
     /// it goes, because that is all it does.
-    static let whatsNewDone = "To the room"
+    static let whatsNewDone = "Open Ribbon"
     /// What's new, read again (A65): the row under This phone in You.
     static let whatsNewRow = "What’s new"
     /// What's new, read again (A65): what the row opens.

@@ -883,12 +883,12 @@ struct ReadingScreen: View {
             // come, the page says so where the words would be, and offers
             // the one thing that helps (A45).
             VStack(alignment: .leading, spacing: 18) {
-                SmallCaps(
-                    book?.chapterHeading(n) ?? "\(reading.bookID) \(n)", size: 14,
+                QuietLine(
+                    book?.chapterHeading(n) ?? "\(reading.bookID) \(n)",
                     color: Palette.text.opacity(0.4))
                 if chapterFailed.contains(n) {
                     Text(Copy.chapterWouldntCome(book?.name ?? reading.bookID))
-                        .font(RibbonType.ui(15))
+                        .font(RibbonType.ui(16))
                         .foregroundStyle(Palette.muted)
                     QuietControl(title: Copy.tryAgain) {
                         chapterFailed.remove(n)
@@ -915,7 +915,7 @@ struct ReadingScreen: View {
             // Text is local or it isn't shown (S02): with bundled
             // translations this is unreachable, but the state exists.
             Text(Copy.bookNotDownloaded(book?.name ?? reading.bookID))
-                .font(RibbonType.ui(15))
+                .font(RibbonType.ui(16))
                 .foregroundStyle(Palette.muted)
                 .padding(40)
         }
@@ -1447,9 +1447,8 @@ struct ReadingScreen: View {
                 Text(book?.name ?? "")
                     .font(RibbonType.display(30))
                     .foregroundStyle(Palette.text)
-                SmallCaps(
-                    RibbonClock.emberRange(start: reading.startedAt, end: reading.finishedAt ?? Date()),
-                    size: 13)
+                QuietLine(
+                    RibbonClock.emberRange(start: reading.startedAt, end: reading.finishedAt ?? Date()))
             }
             // The room's jar comes up where these were, as the ember forms.
             .opacity(shelving == nil ? 1 : 0)

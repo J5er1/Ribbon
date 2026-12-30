@@ -27,7 +27,7 @@ struct NoteCard: View {
                 PortraitView(
                     person: author, ink: authorInk, size: 22,
                     image: author.flatMap { model.portrait($0.id) })
-                SmallCaps(RibbonClock.phrase(for: note.createdAt), size: 12)
+                QuietLine(RibbonClock.phrase(for: note.createdAt))
                 Spacer()
             }
 
@@ -85,15 +85,15 @@ struct NoteCard: View {
 
             switch note.transcriptState {
             case .pending:
-                SmallCaps(Copy.transcriptComing, size: 12)
+                QuietLine(Copy.transcriptComing)
             case .failed:
                 HStack(spacing: 10) {
                     Text(Copy.noTranscript)
-                        .font(RibbonType.ui(14))
+                        .font(RibbonType.ui(16))
                         .foregroundStyle(Palette.muted)
                     Button { model.retryTranscript(note) } label: {
                         Text(Copy.tryAgain)
-                            .font(RibbonType.ui(14))
+                            .font(RibbonType.ui(16))
                             .foregroundStyle(Palette.text)
                             .frame(minHeight: 44)
                             .contentShape(Rectangle().inset(by: -8))
@@ -107,12 +107,12 @@ struct NoteCard: View {
                     } label: {
                         if transcriptShown {
                             Text(transcript)
-                                .font(RibbonType.ui(14))
+                                .font(RibbonType.ui(16))
                                 .foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .multilineTextAlignment(.leading)
                         } else {
-                            SmallCaps(Copy.transcript, size: 12)
+                            QuietLine(Copy.transcript)
                                 .frame(minHeight: 44)
                         }
                     }

@@ -25,7 +25,7 @@ struct ChaptersSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 Text(book?.name ?? reading.bookID)
-                    .font(RibbonType.display(28))
+                    .font(RibbonType.displayMedium(32))
                     .foregroundStyle(Palette.text)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.top, 28)
@@ -40,13 +40,13 @@ struct ChaptersSheet: View {
                             Text(mine
                                 ? Copy.youLeftTheRibbonAt(reference)
                                 : Copy.ribbonIsAt(model.person(ribbon.personID).map { firstName($0.name) }, reference))
-                                .font(RibbonType.ui(15))
+                                .font(RibbonType.uiMedium(18))
                                 .foregroundStyle(Palette.text)
                                 .multilineTextAlignment(.leading)
                             Spacer()
-                            SmallCaps(Copy.goThere, size: 12, color: Palette.chartreuse)
+                            Text(Copy.goThere).font(RibbonType.uiMedium(16)).foregroundStyle(Palette.chartreuse)
                         }
-                        .padding(.horizontal, RibbonShape.textInset)
+                        .padding(.horizontal, 18)
                         .padding(.vertical, 12)
                         .frame(minHeight: RibbonShape.rowHeight)
                         .contentShape(Rectangle())
