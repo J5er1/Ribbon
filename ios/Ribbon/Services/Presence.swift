@@ -36,6 +36,9 @@ enum PresenceEvent: Sendable {
     /// carries no content on purpose — it is a nudge to pull, not a
     /// second, racing copy of the truth.
     case roomChanged(roomID: UUID)
+    /// The database wrote, changed or removed one mark or note in this room
+    /// (A76). It names the row; the phone asks for it.
+    case rowChanged(roomID: UUID, change: RowChange)
     /// Where someone's reading line is, finer than their presence says it
     /// — sent only while somebody follows them (§4.2), stamped with when it
     /// arrived here. `source` is which of their phones said it: one person

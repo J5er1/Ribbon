@@ -5324,6 +5324,56 @@ A75. **Cards the room writes (2026-10-cards; settles §16.4, amends §4.6).**
     question" over it in teal and the question written in, then the card
     open on a hairline and two answers by face.
 
+A76. **A mark lands while you are both reading (amends 20).** Owner: *"I'm
+    especially wondering if we can get live updates like from the database
+    when you highlight, so that way you don't have to reopen the book just
+    to get that."*
+
+    **What there was.** The room was meant to be live already (20): the
+    phone that made a mark told the others over its own socket, and each of
+    them pulled the whole room. Reading the code found four ways for that to
+    fail, and in each of them the mark waited for the next launch or
+    foreground. Which of them the owner met is not known: the live project's
+    logs do not go back to the last mark made.
+
+    - The news came from the writer's socket, so a line that was down, or
+      dead and not yet noticed, told nobody.
+    - A phone whose own line dropped and came back never asked what it had
+      missed.
+    - The server closes a channel when the token it was joined with runs
+      out, and nothing gave it a newer one, so a long reading could lose its
+      line part way through.
+    - A pull that had set out before a mark landed called itself complete
+      without it, and the merge took the mark off the page again.
+
+    **What there is.** The database says it. A trigger on `highlights` and
+    `notes` (`tell_the_room`,
+    `20261230070000_ribbon_a_mark_lands_live.sql`) sends `row_changed` on
+    the room's private channel as the row is written, edited or deleted. It
+    names the row and never says what is in it, so who may read a note is
+    still decided by the table's own policy, and nothing anybody wrote is
+    kept in `realtime.messages`. The phone asks for that row alone: one
+    request, where the whole-room pull is a dozen and waits 600 ms first. A
+    row asked for and not there has been taken back. The phone also pulls
+    the room each time its line opens, renews its token on an open line, and
+    tells each pull what landed or went after it set out (`LiveRows`, core).
+
+    `room_changed` is still sent and still heard, for the builds that know
+    nothing else and for what the triggers do not cover: cards, the ribbon,
+    the fire, who is in the room.
+
+    **iPhone only**, on the owner's word that Android is second to it for
+    now: `LiveRows` is in the Swift core alone, which departs from the rule
+    that both cores move together. Android ignores `row_changed` and hears
+    `room_changed` as before; a mark made on Android does reach an iPhone by
+    the new way. What's new waits for Android too, as with I45 to I47.
+
+    The migration was run on a local Postgres with a stand-in for
+    `realtime.send`: each write sends once, a note sent again unchanged
+    sends nothing, a book taken off the shelf sends nothing for its rows,
+    and with Realtime missing the mark is still kept. Not seen on two
+    phones.
+
 ## iOS (phase four): the second pass
 
 Android took a design pass of its own (A18–A51) and the two platforms

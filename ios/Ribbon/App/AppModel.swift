@@ -180,6 +180,8 @@ final class AppModel {
                     self.thinkingOfYouArrived(fromName)
                 case .roomChanged(let roomID):
                     self.roomChangedRemotely(roomID)
+                case .rowChanged(let roomID, let change):
+                    self.rowChangedRemotely(change, in: roomID)
                 case .reading(let personID, let source, let book, let report, let translation, let word, let wordsSource):
                     self.heardReading(
                         personID, source: source, book: book, report: report,
@@ -343,6 +345,82 @@ final class AppModel {
             self.catchUpTask = nil
             await self.refreshFromRemote()
         }
+    }
+
+    // MARK: A mark or a note, the moment it is written (A76)
+
+    /// What has landed or gone since each pull set out, so that a pull
+    /// answering with the room as it was cannot undo it.
+    @ObservationIgnored private var liveRows = LiveRows()
+    /// Rows the database has named and this phone has not asked for yet.
+    @ObservationIgnored private var rowsToAskFor: Set<RowChange> = []
+    @ObservationIgnored private var rowTask: Task<Void, Never>?
+
+    /// One row, asked for by itself. The whole-room pull is a dozen requests
+    /// one after another; this is one, so a mark is on the page about as
+    /// soon as it is made.
+    private func rowChangedRemotely(_ change: RowChange, in roomID: UUID) {
+        guard roomID == currentRoom?.id else { return }
+        let held = switch change.table {
+        case .highlights: state.highlights.contains { $0.id == change.row }
+        case .notes: state.notes.contains { $0.id == change.row }
+        }
+        guard change.isNews(held: held, busy: rowTask != nil) else { return }
+        rowsToAskFor.insert(change)
+        guard rowTask == nil else { return }
+        rowTask = Task { [weak self] in
+            // Whatever is named while one ask is out goes in the next.
+            while let self, !self.rowsToAskFor.isEmpty {
+                let asking = self.rowsToAskFor
+                self.rowsToAskFor = []
+                await self.askFor(asking, in: roomID)
+            }
+            self?.rowTask = nil
+        }
+    }
+
+    private func askFor(_ changes: Set<RowChange>, in roomID: UUID) async {
+        guard let remote, remote.isSignedIn else { return }
+        let markIDs = Set(changes.filter { $0.table == .highlights }.map(\.row))
+        let noteIDs = Set(changes.filter { $0.table == .notes }.map(\.row))
+        guard let marks = try? await remote.highlights(ids: markIDs),
+              let notes = try? await remote.notes(ids: noteIDs)
+        else {
+            // The network would not say. The whole-room pull asks again.
+            roomChangedRemotely(roomID)
+            return
+        }
+        // A row in a book this phone has not heard of yet comes with the
+        // book, in the whole-room pull.
+        let books = Set(state.readings.map(\.id))
+        if marks.contains(where: { !books.contains($0.readingId) })
+            || notes.contains(where: { !books.contains($0.readingId) }) {
+            roomChangedRemotely(roomID)
+        }
+        let before = state
+        for row in marks where books.contains(row.readingId) && !pendingHighlightDeletes.contains(row.id) {
+            liveRows.landed(row.id)
+            land(row)
+        }
+        for row in notes where books.contains(row.readingId) && pendingNoteDeletes[row.id] == nil {
+            liveRows.landed(row.id)
+            land(row)
+        }
+        // Asked for and not there: taken back.
+        let marksGone = markIDs.subtracting(marks.map(\.id)).subtracting(pendingHighlightPushes)
+        let stillGoingUp = pendingNotePushes
+        let notesGone = noteIDs.subtracting(notes.map(\.id)).subtracting(stillGoingUp)
+        marksGone.union(notesGone).forEach { liveRows.gone($0) }
+        state.highlights.removeAll { marksGone.contains($0.id) }
+        forgetNotes(state.notes.filter { notesGone.contains($0.id) && !$0.isPending })
+        // Told here, because the pull that follows will find these already
+        // on the phone and take them for old news.
+        let arrived = arrivals(before: before, after: state)
+        if state.notifiedThrough != nil {
+            state.notifiedThrough = Self.newestRow(in: state) ?? state.notifiedThrough
+        }
+        persist()
+        announce(arrived)
     }
 
     /// Open — or move — the room's channel. Safe to call whenever the room,
@@ -751,6 +829,7 @@ final class AppModel {
         pushing { [weak self] in
             guard let self else { return }
             if (try? await self.perform(write, on: remote)) != nil {
+                if case .highlight(let id) = write { self.liveRows.landed(id) }
                 self.unsaid.removeValue(forKey: key)
             }
         }
@@ -1203,6 +1282,7 @@ final class AppModel {
     }
 
     func markNoteSent(_ noteID: UUID) {
+        liveRows.landed(noteID)
         guard let index = state.notes.firstIndex(where: { $0.id == noteID }) else { return }
         state.notes[index].isPending = false
         persist()
@@ -1259,6 +1339,7 @@ final class AppModel {
             pendingNoteDeletes[note.id] = PendingNoteDelete(readingID: note.readingID, voice: voice)
             pushing { [weak self] in
                 if (try? await remote.deleteNote(id: note.id, readingID: note.readingID, voice: voice)) != nil {
+                    self?.liveRows.gone(note.id)
                     self?.pendingNoteDeletes.removeValue(forKey: note.id)
                 }
             }
@@ -1322,6 +1403,7 @@ final class AppModel {
             pendingHighlightDeletes.insert(id)
             pushing { [weak self] in
                 if (try? await remote.deleteHighlight(id: id)) != nil {
+                    self?.liveRows.gone(id)
                     self?.pendingHighlightDeletes.remove(id)
                 }
             }
@@ -2389,8 +2471,9 @@ final class AppModel {
         if !serverCardsByTheRoom, let there = await remote.roomCardsAreThere() {
             serverCardsByTheRoom = there
         }
+        let pull = liveRows.pullBegins()
         guard let graph = try? await remote.pullRooms() else { return .none }
-        let landed = merge(graph)
+        let landed = merge(graph, pull: pull)
         announce(landed)
         refreshWidget()
         return landed
@@ -2549,9 +2632,12 @@ final class AppModel {
     }
 
     @discardableResult
-    private func merge(_ graph: RoomGraph) -> Arrivals {
+    private func merge(_ graph: RoomGraph, pull: Int) -> Arrivals {
         guard let me = state.me else { return .none }
         let before = state
+        // What the pull was too early to see, either way (A76).
+        let landedSince = liveRows.landed(since: pull)
+        let goneSince = liveRows.gone(since: pull)
 
         for row in graph.rooms {
             let translation = row.translation.map(TranslationID.init(rawValue:))
@@ -2763,44 +2849,10 @@ final class AppModel {
 
         // Notes. A note this phone is still deleting is not brought back;
         // one it is still editing keeps the local body (A36).
-        for row in graph.notes {
-            let noteKind = NoteKind(rawValue: row.kind) ?? .written
-            let verse = VerseAddress(bookID: row.bookId, chapter: row.chapter, verse: row.verse)
-            let transcriptState: TranscriptState? = nil
-            if pendingNoteDeletes[row.id] != nil { continue }
-            if let i = state.notes.firstIndex(where: { $0.id == row.id }) {
-                let mine = pendingNotePushes.contains(row.id)
-                if !mine { state.notes[i].body = row.body ?? state.notes[i].body }
-                state.notes[i].waveform = row.waveform ?? state.notes[i].waveform
-                state.notes[i].transcript = row.transcript ?? state.notes[i].transcript
-                state.notes[i].audioPath = row.audioPath ?? state.notes[i].audioPath
-                state.notes[i].isPending = mine
-            } else {
-                let note = Note(
-                    id: row.id,
-                    readingID: row.readingId,
-                    authorID: row.authorId,
-                    verse: verse,
-                    kind: noteKind,
-                    body: row.body,
-                    audioPath: row.audioPath,
-                    waveform: row.waveform,
-                    transcript: row.transcript,
-                    transcriptState: transcriptState,
-                    createdAt: row.createdAt,
-                    foundBy: [],
-                    isPending: false
-                )
-                state.notes.append(note)
-                if noteKind == .voice, let audioPath = row.audioPath, let remote {
-                    Task {
-                        let localURL = await self.store.audioFileURL(audioPath)
-                        if !FileManager.default.fileExists(atPath: localURL.path) {
-                            try? await remote.downloadAudio(readingID: row.readingId, noteID: row.id, to: localURL)
-                        }
-                    }
-                }
-            }
+        for row in graph.notes where pendingNoteDeletes[row.id] == nil && !goneSince.contains(row.id) {
+            // One that landed since is newer than this answer.
+            if landedSince.contains(row.id), state.notes.contains(where: { $0.id == row.id }) { continue }
+            land(row)
         }
 
         // Note founds
@@ -2818,51 +2870,15 @@ final class AppModel {
             let gone = state.notes.filter { note in
                 pulledReadings.contains(note.readingID) && !pulledNotes.contains(note.id)
                     && !note.isPending && !pendingNotePushes.contains(note.id)
+                    && !landedSince.contains(note.id)
             }
-            if !gone.isEmpty {
-                let goneIDs = Set(gone.map(\.id))
-                state.notes.removeAll { goneIDs.contains($0.id) }
-                let paths = gone.compactMap(\.audioPath)
-                if !paths.isEmpty {
-                    Task { [store] in
-                        for path in paths {
-                            try? FileManager.default.removeItem(at: await store.audioFileURL(path))
-                        }
-                    }
-                }
-            }
+            forgetNotes(gone)
         }
 
         // Highlights
-        for row in graph.highlights {
-            if !state.highlights.contains(where: { $0.id == row.id }) {
-                let markedIn = row.charTranslation.map(TranslationID.init(rawValue:))
-                // Offsets mean nothing without the version they were
-                // measured in, and word positions nothing without the
-                // numbering they count in (A60).
-                let countedIn = row.wordsSource
-                let range = VerseRange(
-                    bookID: row.bookId,
-                    chapter: row.chapter,
-                    startVerse: row.startVerse,
-                    endVerse: row.endVerse,
-                    startChar: markedIn == nil ? nil : row.startChar,
-                    endChar: markedIn == nil ? nil : row.endChar,
-                    charTranslation: markedIn,
-                    startWords: countedIn == nil ? nil : row.startWords,
-                    endWords: countedIn == nil ? nil : row.endWords,
-                    wordsSource: countedIn
-                )
-                let ink = Ink(rawValue: row.ink) ?? .ochre
-                state.highlights.append(Highlight(
-                    id: row.id,
-                    readingID: row.readingId,
-                    authorID: row.authorId,
-                    range: range,
-                    ink: ink,
-                    createdAt: row.createdAt
-                ))
-            }
+        let marksBeingTakenBack = pendingHighlightDeletes
+        for row in graph.highlights where !marksBeingTakenBack.contains(row.id) && !goneSince.contains(row.id) {
+            land(row)
         }
         if graph.highlightsComplete {
             let pulledReadings = Set(graph.readings.map(\.id))
@@ -2875,6 +2891,7 @@ final class AppModel {
                 pulledReadings.contains(highlight.readingID) && !pulledHighlights.contains(highlight.id)
                     && !beingTakenBack.contains(highlight.id)
                     && !stillGoingUp.contains(highlight.id)
+                    && !landedSince.contains(highlight.id)
             }
         }
 
@@ -2962,6 +2979,94 @@ final class AppModel {
         state.notifiedThrough = Self.newestRow(in: state) ?? state.notifiedThrough
         persist()
         return landed
+    }
+
+    /// A note as the backend has it, put on this phone or brought up to
+    /// date. Whoever calls has already left out one being taken back.
+    private func land(_ row: RemoteSync.NoteRow) {
+        let noteKind = NoteKind(rawValue: row.kind) ?? .written
+        let verse = VerseAddress(bookID: row.bookId, chapter: row.chapter, verse: row.verse)
+        let transcriptState: TranscriptState? = nil
+        if let i = state.notes.firstIndex(where: { $0.id == row.id }) {
+            let mine = pendingNotePushes.contains(row.id)
+            if !mine { state.notes[i].body = row.body ?? state.notes[i].body }
+            state.notes[i].waveform = row.waveform ?? state.notes[i].waveform
+            state.notes[i].transcript = row.transcript ?? state.notes[i].transcript
+            state.notes[i].audioPath = row.audioPath ?? state.notes[i].audioPath
+            state.notes[i].isPending = mine
+        } else {
+            let note = Note(
+                id: row.id,
+                readingID: row.readingId,
+                authorID: row.authorId,
+                verse: verse,
+                kind: noteKind,
+                body: row.body,
+                audioPath: row.audioPath,
+                waveform: row.waveform,
+                transcript: row.transcript,
+                transcriptState: transcriptState,
+                createdAt: row.createdAt,
+                foundBy: [],
+                isPending: false
+            )
+            state.notes.append(note)
+            if noteKind == .voice, let audioPath = row.audioPath, let remote {
+                Task {
+                    let localURL = await self.store.audioFileURL(audioPath)
+                    if !FileManager.default.fileExists(atPath: localURL.path) {
+                        try? await remote.downloadAudio(readingID: row.readingId, noteID: row.id, to: localURL)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Notes that are gone, and their recordings with them.
+    private func forgetNotes(_ gone: [Note]) {
+        guard !gone.isEmpty else { return }
+        let goneIDs = Set(gone.map(\.id))
+        state.notes.removeAll { goneIDs.contains($0.id) }
+        let paths = gone.compactMap(\.audioPath)
+        guard !paths.isEmpty else { return }
+        Task { [store] in
+            for path in paths {
+                try? FileManager.default.removeItem(at: await store.audioFileURL(path))
+            }
+        }
+    }
+
+    /// A mark as the backend has it, put on this phone if it is new: a mark
+    /// is made or taken back, never changed.
+    private func land(_ row: RemoteSync.HighlightRow) {
+        if !state.highlights.contains(where: { $0.id == row.id }) {
+            let markedIn = row.charTranslation.map(TranslationID.init(rawValue:))
+            // Offsets mean nothing without the version they were
+            // measured in, and word positions nothing without the
+            // numbering they count in (A60).
+            let countedIn = row.wordsSource
+            let range = VerseRange(
+                bookID: row.bookId,
+                chapter: row.chapter,
+                startVerse: row.startVerse,
+                endVerse: row.endVerse,
+                startChar: markedIn == nil ? nil : row.startChar,
+                endChar: markedIn == nil ? nil : row.endChar,
+                charTranslation: markedIn,
+                startWords: countedIn == nil ? nil : row.startWords,
+                endWords: countedIn == nil ? nil : row.endWords,
+                wordsSource: countedIn
+            )
+            let ink = Ink(rawValue: row.ink) ?? .ochre
+            state.highlights.append(Highlight(
+                id: row.id,
+                readingID: row.readingId,
+                authorID: row.authorId,
+                range: range,
+                ink: ink,
+                createdAt: row.createdAt
+            ))
+        }
     }
 
     /// Two devices fed the same fire: keep the later feeding's read of

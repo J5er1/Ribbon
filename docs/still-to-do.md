@@ -714,3 +714,21 @@ Seen on a phone, both platforms, in a room of two:
   (they never did); look for the answer on the other phone once the card
   opens.
 
+## 12. A mark lands live — the migration, not yet applied
+
+`supabase/migrations/20261230070000_ribbon_a_mark_lands_live.sql` puts a
+trigger on `highlights` and `notes` that tells the room which row changed
+(docs/deviations.md A76). Until it is on the live project, the iPhone hears
+about a mark as it did before, from the phone that made it, though it now
+also catches up whenever its line comes back. Builds already on phones
+ignore the new message, so it can go on before the app does.
+
+Then, with two iPhones in one room and the same chapter open on both:
+
+- Mark a verse on one: it fades in on the other within a second or so, with
+  nothing touched. Take it back: it lifts off there too.
+- Leave, edit and take back a note: the same.
+- Put one phone in airplane mode, mark a verse on the other, and come back:
+  the mark is there without leaving the book.
+- Read for more than an hour with both open, then mark a verse: it still
+  arrives.

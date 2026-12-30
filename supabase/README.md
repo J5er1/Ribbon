@@ -89,7 +89,9 @@ else's in the room. The clients (`SupabaseClient.swift`,
 `SupabaseClient.kt`) speak to auth, PostgREST, and storage; `RoomChannel`
 holds one authenticated Realtime channel per room, carrying the presence
 roster, thinking-of-you, and the contentless nudge that tells the other
-phones to pull.
+phones to pull. The database speaks on it too: a mark or a note written,
+edited or deleted sends `row_changed`, which names the row and nothing in
+it (`20261230070000_ribbon_a_mark_lands_live.sql`).
 
 `email-templates/otp.html` is the on-brand sign-in email — paste it into
 the dashboard at Authentication → Emails → Magic Link, the template
