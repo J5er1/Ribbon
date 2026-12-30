@@ -1514,16 +1514,16 @@ struct ChapterTextView: UIViewRepresentable {
             result.append(hint)
         }
 
-        // The running head — book and chapter in small caps at ~40%
-        // opacity, set into the text block. Not a bar.
+        // The chapter's name, large, as a chapter opens in a book (I48). Set
+        // into the text block, so it scrolls away with it; the foot of the
+        // page says where you are after that.
         let headStyle = NSMutableParagraphStyle()
-        headStyle.paragraphSpacing = em * 1.6
+        headStyle.paragraphSpacing = em * 1.2
         result.append(NSAttributedString(
             string: runningHead + "\n",
             attributes: [
-                .font: RibbonType.uiSmallCaps(14),
-                .foregroundColor: ivory.withAlphaComponent(0.4),
-                .kern: 1.4,
+                .font: RibbonType.uiLiterata(40, weight: 500),
+                .foregroundColor: ivory,
                 .paragraphStyle: headStyle,
             ]))
 
