@@ -206,10 +206,13 @@ struct OnboardingFlow: View {
         case .invited, .signIn: return [(.indigo, "")]
         case .ribbon, .practice: return [mine]
         default:
-            let free = Self.guests.filter { $0 != ink }
-            return [mine] + (0..<(company ?? .one).others).map { index in
-                (free[index], index == 0 && company == .one ? theirs.first.map { String($0).uppercased() } ?? "" : "")
+            let free: [Ink] = Self.guests.filter { $0 != ink }
+            let known: String = company == .one ? (theirs.first.map { String($0).uppercased() } ?? "") : ""
+            var all = [mine]
+            for index in 0..<(company ?? .one).others {
+                all.append((ink: free[index], letter: index == 0 ? known : ""))
             }
+            return all
         }
     }
 
