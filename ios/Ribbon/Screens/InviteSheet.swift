@@ -194,13 +194,13 @@ struct NewRoomSheet: View {
 
     private func choice(_ one: RoomDoor, _ title: String, _ detail: String) -> some View {
         Button { door = one } label: {
-            HStack(spacing: 14) {
-                PageRow(title, detail: detail, leads: false)
-                Image(systemName: "checkmark")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Palette.chartreuse)
-                    .opacity(door == one ? 1 : 0)
-            }
+            PageRow(title, detail: detail, leads: false)
+                .overlay(alignment: .trailing) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Palette.chartreuse)
+                        .opacity(door == one ? 1 : 0)
+                }
         }
         .buttonStyle(.pressable)
         .accessibilityAddTraits(door == one ? [.isSelected] : [])
