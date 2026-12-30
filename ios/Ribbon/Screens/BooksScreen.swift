@@ -59,6 +59,10 @@ struct BooksScreen: View {
             .readableColumn()
         }
         .scrollIndicators(.hidden)
+#if DEBUG
+        .defaultScrollAnchor(SampleScene.asked == .booksLower ? .bottom : .top)
+        .onAppear { if SampleScene.asked == .search { query = "ruth 2" } }
+#endif
         // Measured from outside the page: a shelf laid out from its own
         // width would push that width out, and be laid out again.
         .onGeometryChange(for: CGFloat.self) { min($0.size.width, 620) - PageInk.margin * 2 } action: { width = $0 }

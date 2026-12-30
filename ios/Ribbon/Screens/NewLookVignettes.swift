@@ -30,6 +30,7 @@ struct NewLookVignette: View {
         case .catchUp: catchUp
         case .readTonight: tonight
         case .listenTogether: listening
+        case .takeTurns: turns
         case .givenWord: word
         case .laidRibbon: laid
         case .keepsake: keepsake
@@ -118,6 +119,24 @@ struct NewLookVignette: View {
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(Palette.chartreuse))
                 .offset(x: 34)
+        }
+    }
+
+    /// A page in two halves: yours read, and then theirs lit.
+    private var turns: some View {
+        HStack(alignment: .center, spacing: 20) {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(0..<6, id: \.self) { line in
+                    Capsule()
+                        .fill(Palette.text.opacity((line > 2) == played ? 0.9 : 0.22))
+                        .frame(width: [170, 188, 130, 180, 164, 110][line], height: 6)
+                }
+            }
+            .frame(width: 188, alignment: .leading)
+            VStack(spacing: 14) {
+                Circle().fill(Ink.indigo.color).frame(width: 40, height: 40).opacity(played ? 0.35 : 1)
+                Circle().fill(Ink.rose.color).frame(width: 40, height: 40).opacity(played ? 1 : 0.35)
+            }
         }
     }
 

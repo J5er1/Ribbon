@@ -640,7 +640,7 @@ enum Copy {
     /// iOS isn't passing these on (S19): the switch lives in Settings, and
     /// the app can only point at it.
     static let iOSIsNotPassingTheseOn = "iOS isn't passing these on."
-    static let openIOSSettings = "open Settings"
+    static let openIOSSettings = "Open Settings"
 
     static let textAndTranslation = "Text"
     static let notifications = "Notifications"

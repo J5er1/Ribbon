@@ -241,7 +241,10 @@ extension Copy {
         "Pick a time and ask. Your phone reminds you both. Under Together there's room for something to pray about."
     static let whatsNewListenTogetherTitle = "Listen together"
     static let whatsNewListenTogetherBody =
-        "Tap the headphones while you read. Anyone else in the book can listen along, each in their own version."
+        "Tap the speaker while you read. Anyone else in the book can listen along, each in their own version."
+    static let whatsNewTakeTurnsTitle = "Take turns reading"
+    static let whatsNewTakeTurnsBody =
+        "Split a chapter between you, or change over every passage, verse or chapter. The page shows whose turn it is."
     static let whatsNewGivenWordTitle = "Give a word"
     static let whatsNewGivenWordBody =
         "Open the Hebrew or Greek under a verse, tap a word to hear it, keep it, or give it to someone with a line of your own."

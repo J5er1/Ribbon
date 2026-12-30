@@ -111,6 +111,58 @@ extension Copy {
     static let pauseListening = "Pause"
     static let carryOnListening = "Carry on"
 
+    // MARK: Taking turns (A80)
+
+    static let readAloud = "Read aloud"
+    static let listenToIt = "Listen"
+    static let takeTurns = "Take turns reading"
+    static func howToShare(_ heading: String) -> String { "How will you share \(heading)?" }
+    static func turnSplit(_ split: TurnSplit) -> String {
+        switch split {
+        case .part: "Split the chapter"
+        case .passage: "A passage each"
+        case .verse: "A verse each"
+        case .chapter: "A chapter each"
+        }
+    }
+    /// "You read 1 to 11, Maya 12 to 23".
+    static func shared(_ parts: [(name: String?, verses: ClosedRange<Int>)]) -> String {
+        parts.enumerated().map { index, part in
+            let verses = part.verses.count == 1 ? "\(part.verses.lowerBound)" : "\(part.verses.lowerBound) to \(part.verses.upperBound)"
+            guard index == 0 else { return "\(part.name ?? "you") \(verses)" }
+            return part.name.map { "\($0) reads \(verses)" } ?? "You read \(verses)"
+        }
+        .joined(separator: ", ")
+    }
+    static func partEach(_ parts: Int) -> String { "\(parts) parts, about as long as each other" }
+    static func passageEach(_ passages: Int) -> String {
+        "\(passages) passages, changing over where the text pauses"
+    }
+    static let verseEach = "Changing over at every verse"
+    static func reads(_ name: String?, _ heading: String) -> String {
+        name.map { "\($0) reads \(heading)" } ?? "You read \(heading)"
+    }
+    static func thenReads(_ name: String?, _ heading: String) -> String {
+        name.map { "\($0) reads \(heading)" } ?? "you read \(heading)"
+    }
+    static let whosReading = "Who's reading"
+    static let whoReadsFirst = "Who reads first"
+    static let startReading = "Start reading"
+    static let yourTurn = "Your turn"
+    static func isReadingAloud(_ name: String) -> String { "\(name) is reading" }
+    static func turnVerses(_ verses: ClosedRange<Int>) -> String {
+        verses.count == 1 ? "Verse \(verses.lowerBound)" : "Verses \(verses.lowerBound) to \(verses.upperBound)"
+    }
+    static func passTo(_ name: String) -> String { "Pass to \(name)" }
+    static let passShort = "Pass"
+    static let myTurn = "My turn"
+    static let finishTurns = "Finish"
+    static let chapterRead = "Read together"
+    static func readChapter(_ heading: String) -> String { "Read \(heading)" }
+    static let nextShort = "Next"
+    static let stopTurns = "Stop taking turns"
+    static func takeTurnsWith(_ name: String) -> String { "Take turns with \(name)" }
+
     // MARK: The ribbon, laid
 
     static func layRibbon(_ verse: Int) -> String { "Lay my ribbon at verse \(verse)" }

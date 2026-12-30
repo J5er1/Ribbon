@@ -93,6 +93,8 @@ public enum WhatsNewItem: String, Codable, Hashable, Sendable, CaseIterable {
     case readTonight
     /// The book read aloud, on every phone in it (A77).
     case listenTogether
+    /// A chapter read aloud in turns, split four ways (A80).
+    case takeTurns
     /// A word of the Hebrew or Greek kept, or given (A77).
     case givenWord
     /// Your ribbon, laid at a verse by hand (A77).
@@ -125,7 +127,7 @@ public enum WhatsNew {
     public static let releases: [WhatsNewRelease] = [
         WhatsNewRelease(
             id: "2026-12-new-look", released: "2026-12-30",
-            items: [.newLook, .saidBack, .catchUp, .readTonight, .listenTogether, .givenWord, .laidRibbon, .keepsake]),
+            items: [.newLook, .saidBack, .catchUp, .readTonight, .listenTogether, .takeTurns, .givenWord, .laidRibbon, .keepsake]),
         WhatsNewRelease(
             id: "2026-10-cards", released: "2026-10-18",
             items: [.askTheRoom]),

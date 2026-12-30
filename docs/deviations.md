@@ -5343,8 +5343,7 @@ A77. **What passes between people over the page (2026-12-new-look; the
         need no table.
       - Listening streams nothing. Each phone speaks its own version with the
         phone's own voice; what travels is the verse whoever started it has
-        come to. Taking turns reading aloud, which the prototype showed, is
-        not in this release.
+        come to. Taking turns reading aloud is A80.
       - A ribbon laid by hand is held on the phone that laid it. The room's
         ribbon is still one per book, last placed wins (A30), so the others
         see it until somebody closes the book somewhere else.
@@ -5367,6 +5366,30 @@ A78. **The iPhone's lines, as far apart as they were meant to be
       `extraLeading` now divide the face's whole line out, in both cores; the
       slider, its places and what it saves are as they were.
 
+A80. **Taking turns reading aloud, split four ways (2026-12-new-look; the
+      iPhone alone).** The owner, of the prototype's one way, a verse each:
+      *"we actually read chapers and split them so the turn thing should have
+      multiple ways to"*. (A79 is the invite links'.)
+      - The chapter in parts, one each; a passage each; a verse each; a
+        chapter each. The sheet shows every one of them on the chapter that
+        is open, as a line in the readers' inks and in words ("You read 1 to
+        11, Maya 12 to 23"). The last way chosen is remembered.
+      - Parts are even by the length of the words, not the count of verses,
+        and move to a paragraph's start when one is near. A passage is a
+        paragraph or a stanza, short ones read together; it changes over by
+        about a thousand characters whether or not the text pauses.
+      - What is being read stays bright and the rest of the page steps back,
+        for listening too. The page goes to a turn's first verse when the
+        turn is passed.
+      - Whoever is reading passes. When they have not got it open on a phone
+        of their own, anybody can, so one phone between two people works.
+      - Nothing is kept: no table, no record of who read what. What travels
+        is the whole reading as it stands, on the room's own line, with a
+        number that goes up; the highest wins. It carries its own cuts, so
+        two versions whose paragraphs differ change over at the same verse.
+      - The foot bar's headphones became a speaker, which asks: listen, or
+        take turns. Alone, it listens.
+      - **Swift alone**, with the rest of A77: `Turns.swift` joins its list.
 ## iOS (phase four): the second pass
 
 Android took a design pass of its own (A18–A51) and the two platforms
