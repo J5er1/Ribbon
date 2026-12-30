@@ -32,6 +32,13 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      # The licensed photographs, if this repository has been given the key;
+      # without it the app draws cloths in their place.
+      - name: Fetch the welcome photographs
+        env:
+          BUILD_PHOTOS_KEY: ${{ secrets.BUILD_PHOTOS_KEY }}
+        run: ios/ci_scripts/ci_post_clone.sh
+
       # The driver stops scheduling files after the first error by default;
       # asking it to carry on means one run reports every error in the
       # module rather than one per push.

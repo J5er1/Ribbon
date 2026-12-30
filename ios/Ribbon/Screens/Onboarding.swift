@@ -166,7 +166,7 @@ struct OnboardingFlow: View {
             ClothShape()
                 .fill(colour)
                 .overlay {
-                    if let photo = UIImage(named: "WelcomeBible"), step == .welcome {
+                    if let photo = UIImage(named: "WelcomeBible.jpg"), step == .welcome {
                         Image(uiImage: photo).resizable().scaledToFill().clipShape(ClothShape())
                     }
                 }
@@ -703,7 +703,7 @@ private struct CompanyCard: View {
 
     var body: some View {
         let inks = [mine] + OnboardingFlow.guests.filter { $0 != mine }.prefix(company.others)
-        let photo = UIImage(named: company.photo)
+        let photo = UIImage(named: company.photo + ".jpg")
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
                 if let photo {
