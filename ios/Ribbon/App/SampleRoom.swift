@@ -120,12 +120,13 @@ struct SampleStage: View {
     init(scene: SampleScene) {
         self.scene = scene
         _model = State(initialValue: AppModel.sample(scene))
-        _place = State(initialValue: switch scene {
+        let opening: Place = switch scene {
         case .books, .booksLower, .search: .books
         case .saved, .savedEmpty, .words, .talk: .saved
         case .together, .togetherAlone, .group: .together
         default: .home
-        })
+        }
+        _place = State(initialValue: opening)
     }
 
     var body: some View {
