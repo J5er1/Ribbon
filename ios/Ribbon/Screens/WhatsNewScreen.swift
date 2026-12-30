@@ -285,6 +285,7 @@ private struct WhatsNewItemView: View {
         case .askTheRoom: AskTheRoomVignette(startsAfter: startsAfter)
         case .newLook: NewLookVignette(item: .newLook, startsAfter: startsAfter)
         case .saidBack: NewLookVignette(item: .saidBack, startsAfter: startsAfter)
+        case .marksLive: NewLookVignette(item: .marksLive, startsAfter: startsAfter)
         case .catchUp: NewLookVignette(item: .catchUp, startsAfter: startsAfter)
         case .readTonight: NewLookVignette(item: .readTonight, startsAfter: startsAfter)
         case .listenTogether: NewLookVignette(item: .listenTogether, startsAfter: startsAfter)
@@ -325,6 +326,7 @@ private struct WhatsNewItemView: View {
         case .askTheRoom: return Copy.whatsNewAskTitle
         case .newLook: return Copy.whatsNewNewLookTitle
         case .saidBack: return Copy.whatsNewSaidBackTitle
+        case .marksLive: return Copy.whatsNewMarksLiveTitle
         case .catchUp: return Copy.whatsNewCatchUpTitle
         case .readTonight: return Copy.whatsNewReadTonightTitle
         case .listenTogether: return Copy.whatsNewListenTogetherTitle
@@ -365,6 +367,7 @@ private struct WhatsNewItemView: View {
         case .askTheRoom: return Copy.whatsNewAskBody
         case .newLook: return Copy.whatsNewNewLookBody
         case .saidBack: return Copy.whatsNewSaidBackBody
+        case .marksLive: return Copy.whatsNewMarksLiveBody
         case .catchUp: return Copy.whatsNewCatchUpBody
         case .readTonight: return Copy.whatsNewReadTonightBody
         case .listenTogether: return Copy.whatsNewListenTogetherBody

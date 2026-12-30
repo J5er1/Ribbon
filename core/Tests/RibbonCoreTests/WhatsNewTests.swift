@@ -15,7 +15,7 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(WhatsNew.releases.first?.released, "2026-12-30")
         XCTAssertEqual(
             WhatsNew.releases.first?.items,
-            [.newLook, .saidBack, .catchUp, .readTonight, .listenTogether, .takeTurns, .givenWord, .laidRibbon, .keepsake, .whoComesIn])
+            [.newLook, .saidBack, .marksLive, .catchUp, .readTonight, .listenTogether, .takeTurns, .givenWord, .laidRibbon, .keepsake, .whoComesIn])
         // Cards the room writes (A75) before that.
         let cards = WhatsNew.releases.dropFirst().first
         XCTAssertEqual(cards?.id, "2026-10-cards")
@@ -110,6 +110,7 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(WhatsNewItem.askTheRoom.rawValue, "askTheRoom")
         XCTAssertEqual(WhatsNewItem.newLook.rawValue, "newLook")
         XCTAssertEqual(WhatsNewItem.saidBack.rawValue, "saidBack")
+        XCTAssertEqual(WhatsNewItem.marksLive.rawValue, "marksLive")
         XCTAssertEqual(WhatsNewItem.catchUp.rawValue, "catchUp")
         XCTAssertEqual(WhatsNewItem.readTonight.rawValue, "readTonight")
         XCTAssertEqual(WhatsNewItem.listenTogether.rawValue, "listenTogether")

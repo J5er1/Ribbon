@@ -206,7 +206,20 @@ actor SupabaseClient {
     /// tokens are credentials, not state).
     var currentSession: SupabaseSession? { session }
 
+    /// One renewal at a time, shared by everyone who asks while it is under
+    /// way. The room's line renews the token as well as a refused request
+    /// does (A76), and a refresh token is spent by its first use.
     func refresh() async throws {
+        if let refreshing { return try await refreshing.value }
+        let task = Task { try await renew() }
+        refreshing = task
+        defer { refreshing = nil }
+        try await task.value
+    }
+
+    private var refreshing: Task<Void, Error>?
+
+    private func renew() async throws {
         guard var current = session else { throw SupabaseError.notSignedIn }
         if current.isAuth0 {
             guard !current.refreshToken.isEmpty else { return }

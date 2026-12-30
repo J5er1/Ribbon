@@ -1102,6 +1102,19 @@ final class RemoteSync {
         return graph
     }
 
+    /// The marks with these ids (A76). One that is not in the answer is not
+    /// there any more, or is not yours to see.
+    func highlights(ids: Set<UUID>) async throws -> [HighlightRow] {
+        guard !ids.isEmpty else { return [] }
+        return try await selectAll(HighlightRow.self, from: "highlights", where: "id", in: ids)
+    }
+
+    /// The notes with these ids, on the same terms.
+    func notes(ids: Set<UUID>) async throws -> [NoteRow] {
+        guard !ids.isEmpty else { return [] }
+        return try await selectAll(NoteRow.self, from: "notes", where: "id", in: ids)
+    }
+
     /// Every row of `table` whose `column` is one of `ids`, every page of it
     /// (`SupabaseClient.selectAll`), a hundred and fifty ids to a request: a
     /// filter is written into the URL, and the gateway refuses one past about

@@ -3,7 +3,7 @@ import RibbonCore
 
 /// The room's live line: Supabase Realtime over Phoenix Channels (§4.2, §4.3).
 ///
-/// One socket, one channel — `realtime:room:<room id>` — and four things
+/// One socket, one channel — `realtime:room:<room id>` — and five things
 /// travel on it:
 ///
 ///   * **Presence.** Who is in the book right now, where they are, whether
@@ -19,6 +19,9 @@ import RibbonCore
 ///     now instead of at its next launch. This is what makes a join, a note
 ///     or a fed fire arrive while you are looking at the room rather than
 ///     after you have put it down.
+///   * **A row changed.** The database's own word that one mark or note was
+///     written, edited or taken back (A76). It names the row, and this
+///     phone asks for that one. Heard here and never sent.
 ///
 /// The channel is **private**: the account's own access token goes up with
 /// the join, and the server checks it against `realtime.messages` (see
@@ -141,6 +144,10 @@ final class RoomChannel: PresenceService {
     private var generation = 0
     private var ref = 0
     private var joinRef: String?
+    /// The token this socket last gave the server, so a newer one is sent
+    /// before the old one runs out.
+    private var tokenGiven: String?
+    private var tokenTask: Task<Void, Never>?
     private var reconnectAttempt = 0
     /// How many times the current follow has been said again (A64).
     private var asked = 0
@@ -235,6 +242,7 @@ final class RoomChannel: PresenceService {
         idleTask?.cancel(); idleTask = nil
         reconnectTask?.cancel(); reconnectTask = nil
         pumpTask?.cancel(); pumpTask = nil
+        tokenTask?.cancel(); tokenTask = nil
         pendingPresence?.cancel(); pendingPresence = nil
         readingKeepalive?.cancel(); readingKeepalive = nil
         if phase == .joined, let topic = topic {
@@ -408,6 +416,7 @@ final class RoomChannel: PresenceService {
             ] as [String: Any]
         ]
         if let token { payload["access_token"] = token }
+        tokenGiven = token
         send([
             "topic": topic, "event": "phx_join", "payload": payload,
             "ref": reference, "join_ref": reference,
@@ -447,7 +456,31 @@ final class RoomChannel: PresenceService {
                     "topic": "phoenix", "event": "heartbeat",
                     "payload": [String: Any](), "ref": self.nextRef(),
                 ])
+                self.keepTokenFresh(generation: mine)
             }
+        }
+    }
+
+    /// The server closes a channel when the token it was joined with runs
+    /// out, about once an hour, in the middle of somebody's reading (A76).
+    /// `accessToken` renews one within a minute of its end, and a beat comes
+    /// round more often than that, so the server has the new one in time.
+    /// Off to the side: a slow renewal must not hold up the heartbeat.
+    private func keepTokenFresh(generation mine: Int) {
+        guard phase == .joined, tokenTask == nil else { return }
+        tokenTask = Task { [weak self] in
+            let token = await self?.accessToken()
+            guard !Task.isCancelled, let self, mine == self.generation else { return }
+            self.tokenTask = nil
+            guard self.phase == .joined, let topic = self.topic,
+                  let token, token != self.tokenGiven
+            else { return }
+            self.tokenGiven = token
+            self.send([
+                "topic": topic, "event": "access_token",
+                "payload": ["access_token": token], "ref": self.nextRef(),
+                "join_ref": self.joinRef ?? "",
+            ])
         }
     }
 
@@ -477,6 +510,7 @@ final class RoomChannel: PresenceService {
         socket?.cancel(with: .goingAway, reason: nil)
         socket = nil
         heartbeatTask?.cancel(); heartbeatTask = nil
+        tokenTask?.cancel(); tokenTask = nil
         pumpTask?.cancel(); pumpTask = nil
         // The next socket has heard nothing: its join says it all again.
         pendingPresence?.cancel(); pendingPresence = nil
@@ -754,6 +788,11 @@ final class RoomChannel: PresenceService {
                 pendingAnnounce = false
                 Task { await announceChange() }
             }
+            // Whatever was said while this phone was not listening was said
+            // to nobody here (A76). Asked for on every join, the first one
+            // too: the launch's own pull may have read the room a moment
+            // before the line opened.
+            if let roomID { continuation.yield(.roomChanged(roomID: roomID)) }
             return
         }
         // Refused. It used to come back on a public channel for the rest of
@@ -784,6 +823,12 @@ final class RoomChannel: PresenceService {
             // Our own broadcasts do not come back (`self: false`), so this
             // is always someone else's news.
             continuation.yield(.roomChanged(roomID: roomID))
+        case "row_changed":
+            // From the database, so this phone's own writes come back too.
+            guard let roomID, let change = RowChange(
+                table: body["table"] as? String, op: body["op"] as? String, row: body["row"] as? String)
+            else { return }
+            continuation.yield(.rowChanged(roomID: roomID, change: change))
         case "listening":
             guard let from = (body["personID"] as? String).flatMap({ UUID(uuidString: $0) }), from != person?.id
             else { return }

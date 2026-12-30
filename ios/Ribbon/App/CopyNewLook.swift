@@ -242,6 +242,9 @@ extension Copy {
     static let whatsNewListenTogetherTitle = "Listen together"
     static let whatsNewListenTogetherBody =
         "Tap the speaker while you read. Anyone else in the book can listen along, each in their own version."
+    static let whatsNewMarksLiveTitle = "See each other's marks as they're made"
+    static let whatsNewMarksLiveBody =
+        "When you're both in the book, a highlight or a note one of you makes appears on the other's page, without opening it again."
     static let whatsNewTakeTurnsTitle = "Take turns reading"
     static let whatsNewTakeTurnsBody =
         "Split a chapter between you, or change over every passage, verse or chapter. The page shows whose turn it is."

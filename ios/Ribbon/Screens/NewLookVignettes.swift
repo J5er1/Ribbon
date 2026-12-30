@@ -27,6 +27,7 @@ struct NewLookVignette: View {
     private var picture: some View {
         switch item {
         case .saidBack: saidBack
+        case .marksLive: marksLive
         case .catchUp: catchUp
         case .readTonight: tonight
         case .listenTogether: listening
@@ -71,6 +72,39 @@ struct NewLookVignette: View {
                 .background(Ink.rose.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
                 .frame(width: 150)
             MeTooDisc(theirs: .rose, yours: .indigo, said: played).scaleEffect(1.8)
+        }
+    }
+
+    /// Two pages at the same words: one is marked, and so the other is.
+    private var marksLive: some View {
+        HStack(spacing: 18) {
+            markedPage(.indigo, marked: true)
+            markedPage(.rose, marked: played)
+        }
+    }
+
+    private func markedPage(_ whose: Ink, marked: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(0..<4, id: \.self) { line in
+                Capsule()
+                    .fill(Palette.text.opacity(0.3))
+                    .frame(width: [74, 82, 66, 48][line], height: 5)
+                    .background(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(Ink.indigo.color.opacity(0.7))
+                            .frame(width: line == 1 && marked ? 90 : 0, height: 17)
+                            .offset(x: -4)
+                    }
+            }
+        }
+        .frame(width: 82, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.top, 30)
+        .frame(height: 124, alignment: .top)
+        .overlay(alignment: .topTrailing) { hanging(whose, 26, width: 10).padding(.trailing, 12) }
+        .overlay {
+            RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous)
+                .strokeBorder(Palette.text.opacity(0.22), lineWidth: 1)
         }
     }
 
