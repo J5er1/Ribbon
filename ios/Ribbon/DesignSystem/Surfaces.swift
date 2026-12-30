@@ -522,7 +522,7 @@ struct RibbonScreen<Content: View>: View {
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .scrollEdgeEffectStyle(.soft, for: .top)
+        .clearOfTheClock()
         .wayBack(onBack)
         .room()
         .toolbar(.hidden, for: .navigationBar)
@@ -530,6 +530,14 @@ struct RibbonScreen<Content: View>: View {
 }
 
 extension View {
+    /// A page that scrolls goes under the clock without being read through
+    /// it: the ground, up to where the page begins.
+    func clearOfTheClock() -> some View {
+        safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: 0).background(Palette.ground, ignoresSafeAreaEdges: .top)
+        }
+    }
+
     /// The round way back at the foot of a page, and the page going into the
     /// dark before it reaches it.
     @ViewBuilder
