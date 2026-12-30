@@ -714,16 +714,17 @@ Seen on a phone, both platforms, in a room of two:
   (they never did); look for the answer on the other phone once the card
   opens.
 
-## 12. A mark lands live — the migration, not yet applied
+## 12. A mark lands live — the migration, applied on 30 December
 
 `supabase/migrations/20261230070000_ribbon_a_mark_lands_live.sql` puts a
 trigger on `highlights` and `notes` that tells the room which row changed
-(docs/deviations.md A76). Until it is on the live project, the iPhone hears
-about a mark as it did before, from the phone that made it, though it now
-also catches up whenever its line comes back. Builds already on phones
-ignore the new message, so it can go on before the app does.
+(docs/deviations.md A76). The owner ran its SQL by hand in the dashboard's
+editor, so the project's migration history does not list it; the file can be
+run again without harm. Checked there afterwards: a mark written in a
+transaction that was rolled back sent one `row_changed`, private, to its own
+room. Builds already on phones ignore the new message.
 
-Then, with two iPhones in one room and the same chapter open on both:
+Still to see, with two iPhones in one room and the same chapter open on both:
 
 - Mark a verse on one: it fades in on the other within a second or so, with
   nothing touched. Take it back: it lifts off there too.
