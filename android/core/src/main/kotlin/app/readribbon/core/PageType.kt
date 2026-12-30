@@ -207,14 +207,13 @@ object PageType {
 
     /**
      * The line-height multiple iOS must give a face for its lines to fall
-     * as far apart as Literata's at the same setting. NSParagraphStyle
-     * multiplies the face's own line, and each face's line is its own;
-     * this divides it back out. In Literata it is the multiple itself.
-     * Android multiplies the em Literata would be set at, so its pitch
-     * holds across faces already, and it does not ask.
+     * `multiple` ems of Literata's size apart. NSParagraphStyle multiplies
+     * the face's own line, and each face's line is its own; this divides
+     * it back out (A77). Android multiplies the em Literata would be set
+     * at, so its pitch holds across faces already, and it does not ask.
      */
     fun naturalLineMultiple(multiple: Double, face: PageFace): Double =
-        multiple * (PageFaces.literata.naturalLine / (face.sizeMatch * face.naturalLine))
+        multiple / (face.sizeMatch * face.naturalLine)
 
     /**
      * What SwiftUI's `lineSpacing` must add to a face's natural line for
@@ -222,7 +221,7 @@ object PageType {
      * Literata's equivalent, after Dynamic Type.
      */
     fun extraLeading(size: Double, multiple: Double, face: PageFace): Double =
-        size * (PageFaces.literata.naturalLine * multiple - face.sizeMatch * face.naturalLine)
+        size * (multiple - face.sizeMatch * face.naturalLine)
 
     // Margins (A69)
 

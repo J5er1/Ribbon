@@ -89,6 +89,9 @@ final class AppModel {
 
     /// A light cloth is under the clock (I48), so the clock is drawn dark.
     var clothUnderClock = false
+    /// What a page over all of it (the way in, the round, catching up) has
+    /// under the clock, while it is up.
+    var clockOver: Bool?
     /// A book asked for from a page pushed over the four places: the root
     /// opens it, and the pages go from under it.
     var pendingBook: Reading?

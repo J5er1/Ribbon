@@ -117,7 +117,7 @@ struct OnboardingFlow: View {
                 words(height: outer.size.height)
             }
         }
-        .preferredColorScheme(.dark)
+        .clock(overLight: lightUnderClock)
         // A tapped invite link is the strongest possible statement of
         // intent: it wins over whatever step was showing (S16).
         .onChange(of: model.pendingInvite, initial: true) { _, pending in
@@ -133,6 +133,16 @@ struct OnboardingFlow: View {
                 withAnimation(RibbonMotion.settle) { place = chosen }
                 choosingPlace = false
             }
+        }
+    }
+
+    /// The cards are photographs at dusk, and so is the door, where the
+    /// build has its photograph.
+    private var lightUnderClock: Bool {
+        switch step {
+        case .who, .join: false
+        case .welcome: UIImage(named: "WelcomeBible.jpg") == nil
+        default: true
         }
     }
 

@@ -2,8 +2,8 @@ import SwiftUI
 
 // A question with its answers (ledger A35). Ribbon's own, not the system's:
 // the words §6.8 and §6.1 specify are Ribbon's, and a system sheet can only
-// carry the platform's. One card on paper over the dimmed room, a question
-// in the interface face, and the answers as quiet rows under a hairline.
+// carry the platform's. A plate at the foot of the dimmed page (I48), the
+// question in Literata, and the answers as plates under it.
 // A question that changes — "Leave this room?" becoming "Leave your notes
 // behind?" — cross-fades in place rather than stacking a second sheet.
 
@@ -47,30 +47,27 @@ private struct ConfirmModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay {
-                ZStack {
+                ZStack(alignment: .bottom) {
                     if state != nil, let shown = state ?? held {
                         Palette.ground.opacity(0.6)
                             .ignoresSafeArea()
+                            .transition(.opacity)
                             .onTapGesture { state = nil }
                             .accessibilityHidden(true)
                         ConfirmCard(state: shown, dismissTitle: dismissTitle) { choice in
                             state = nil
                             choice?.action()
                         }
-                        .padding(.horizontal, 28)
-                        .readableColumn(maxWidth: 420)
                         // A screen reader stays on the question until it
                         // is answered, as a finger does.
                         .accessibilityAddTraits(.isModal)
-                        // The card comes up out of the room a breath; under
-                        // reduce motion it only fades, and the question
+                        // It comes up from the foot, where the thumb is;
+                        // under reduce motion it only fades, and the question
                         // still cross-fades in place (§11).
-                        .transition(reduceMotion
-                            ? AnyTransition.opacity
-                            : AnyTransition.opacity.combined(with: .scale(scale: 0.97)))
+                        .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom))
                     }
                 }
-                .animation(RibbonMotion.arrive, value: state == nil)
+                .animation(RibbonMotion.settle(still: reduceMotion), value: state == nil)
                 .animation(RibbonMotion.settle, value: state?.question)
             }
             .onChange(of: state, initial: true) { _, now in
@@ -85,37 +82,33 @@ private struct ConfirmCard: View {
     var onChoose: (ConfirmChoice?) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(state.question)
-                .font(RibbonType.ui(18))
+                .font(RibbonType.displayMedium(24))
                 .foregroundStyle(Palette.text)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, RibbonShape.textInset)
-                .padding(.top, 24)
-                .padding(.bottom, 18)
+                .padding(.bottom, 8)
                 .contentTransition(.opacity)
                 .accessibilityAddTraits(.isHeader)
-            HairlineRule()
             ForEach(state.choices) { choice in
-                Button { onChoose(choice) } label: {
-                    Text(choice.title)
-                        .font(RibbonType.uiMedium(17))
-                        .foregroundStyle(choice.destructive ? Palette.text : Palette.chartreuse)
-                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                        .padding(.horizontal, RibbonShape.textInset)
-                        .contentShape(Rectangle())
+                // One thing offered is the plate; one among several, or one
+                // that takes something away, is only its outline.
+                if state.choices.count == 1, !choice.destructive {
+                    Bookplate(title: choice.title) { onChoose(choice) }
+                } else {
+                    OutlinePlate(title: choice.title, destructive: choice.destructive) { onChoose(choice) }
                 }
-                .buttonStyle(.pressable)
-                HairlineRule()
             }
-            Button { onChoose(nil) } label: {
-                SmallCaps(dismissTitle, size: 13)
-                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                    .padding(.horizontal, RibbonShape.textInset)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.pressable)
+            PlainPlate(title: dismissTitle) { onChoose(nil) }
         }
-        .paper(.card)
+        .padding(.horizontal, PageInk.margin)
+        .padding(.top, 28)
+        .padding(.bottom, 8)
+        .readableColumn()
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
+                .fill(PageInk.raised)
+                .ignoresSafeArea(edges: .bottom)
+        }
     }
 }

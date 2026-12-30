@@ -33,6 +33,7 @@ struct WordActions: View {
     let room: Room
     let word: GivenWord
     let verse: VerseAddress
+    var onBack: () -> Void
     @State private var giving = false
 
     var body: some View {
@@ -41,16 +42,25 @@ struct WordActions: View {
                 && $0.word?.text == word.text && $0.body == nil && $0.toID == nil
         }
         HStack(spacing: 8) {
+            Button(action: onBack) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(Palette.text)
+                    .frame(width: 56, height: 72)
+                    .background(PageInk.field, in: RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous))
+            }
+            .buttonStyle(.pressable)
+            .accessibilityLabel(Copy.back)
             if WordVoice.canSay(hebrew: word.isHebrew) {
                 button(Copy.hearIt, "speaker.wave.2") { WordVoice.shared.say(word) }
             }
             if model.mayExchange(in: room) {
-                button(mine == nil ? Copy.keepWord : Copy.keptWord, mine == nil ? "bookmark" : "bookmark.fill") {
+                button(mine == nil ? Copy.keepWord : Copy.keptWord, "bookmark", on: mine != nil) {
                     if let mine { model.takeBack(mine) }
                     else { _ = model.say(.word, in: room, reading: reading, verse: verse, word: word) }
                 }
                 if !model.others(in: room).isEmpty {
-                    button(Copy.giveWord, "gift") { giving = true }
+                    button(Copy.giveWord, "heart") { giving = true }
                 }
             }
         }
@@ -63,18 +73,22 @@ struct WordActions: View {
         model.state.readings.last { $0.roomID == room.id && $0.bookID == verse.bookID }
     }
 
-    private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+    private func button(_ title: String, _ symbol: String, on: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(RibbonType.uiMedium(16))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .foregroundStyle(Palette.text)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(PageInk.field, in: RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous))
-                .contentShape(Rectangle())
+            VStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(height: 24)
+                Text(title).font(RibbonType.uiMedium(16)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(on ? BookCloth.ink : Palette.text)
+            .frame(maxWidth: .infinity, minHeight: 72)
+            .background(
+                on ? Palette.text : PageInk.field,
+                in: RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.pressable)
+        .animation(RibbonMotion.touched, value: on)
+        .accessibilityAddTraits(on ? [.isSelected] : [])
     }
 }
 

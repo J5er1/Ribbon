@@ -161,6 +161,25 @@ struct PlaceIcon: View {
     }
 }
 
+private struct ClockOver: ViewModifier {
+    @Environment(AppModel.self) private var model
+    var light: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .preferredColorScheme(light ? .light : .dark)
+            .onChange(of: light, initial: true) { _, now in model.clockOver = now }
+            .onDisappear { model.clockOver = nil }
+    }
+}
+
+extension View {
+    /// The clock over a page that covers everything else: dark on a light
+    /// cloth, light on the ground. The window listens only to its root, so
+    /// the root is told; a full-screen cover listens to its own page.
+    func clock(overLight light: Bool) -> some View { modifier(ClockOver(light: light)) }
+}
+
 /// Tells a place whether its cloth is still under the clock, as it scrolls.
 struct ClothUnderClock: ViewModifier {
     var clothHeight: CGFloat

@@ -97,8 +97,31 @@ jobs:
             [ "$(uname -m)" = x86_64 ] && wait=$((wait * 2))
             sleep $wait
             xcrun simctl io "$device" screenshot --type=jpeg "screens/$scene.jpg" > /dev/null 2>&1
+            # A blank picture is a crash or a page laying itself out for ever:
+            # say which, and where.
+            pid=$(pgrep -f 'Ribbon.app/Ribbon' | head -1 || true)
+            if [ -z "$pid" ]; then
+              echo "::warning::$scene is not running"
+            elif [ "$(ps -o %cpu= -p "$pid" | cut -d. -f1 | tr -d ' ')" -gt 85 ]; then
+              echo "BUSY $scene"
+              sample "$pid" 1 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | grep -E 'Ribbon|SwiftUI|Photos' | cut -c1-200 | head -70 || true
+              echo "BUSY END"
+            fi
           done
           ls ~/Library/Logs/DiagnosticReports/Ribbon* 2>/dev/null && cp ~/Library/Logs/DiagnosticReports/Ribbon* screens/ || true
+          for report in screens/*.ips; do
+            [ -f "$report" ] || continue
+            echo "CRASH $report"
+            python3 - "$report" <<'PY' || true
+          import json,sys
+          text=open(sys.argv[1]).read().split("\n",1)[1]
+          r=json.loads(text)
+          print(r.get("exception"), r.get("asi"))
+          t=r["threads"][r.get("faultingThread",0)]
+          for f in t["frames"][:30]: print(r["usedImages"][f["imageIndex"]].get("name"), f.get("symbol"), f.get("sourceFile"), f.get("sourceLine"))
+          PY
+            echo "CRASH END"
+          done
 
       - name: Keep the pictures
         if: always() && github.event_name == 'pull_request'

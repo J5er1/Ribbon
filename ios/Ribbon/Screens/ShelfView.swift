@@ -166,6 +166,8 @@ struct EmberRecordScreen: View {
     /// The chapters that would not come — no copy here, and no connection
     /// or no answer. Their quotes say so rather than standing empty.
     @State private var wouldNotCome: Set<LicensedChapter> = []
+    @State private var clothHeight: CGFloat = 420
+    @State private var onCloth = true
     /// Taking it off the shelf, asked first (I47).
     @State private var takingOff: ConfirmState?
 
@@ -195,9 +197,11 @@ struct EmberRecordScreen: View {
     var body: some View {
         GeometryReader { outer in
             record(safeTop: outer.safeAreaInsets.top)
+                .modifier(ClothUnderClock(clothHeight: clothHeight) { onCloth = $0 })
                 .ignoresSafeArea(edges: .top)
         }
         .room()
+        .clock(overLight: onCloth)
         .toolbar(.hidden, for: .navigationBar)
         // Keyed on the network as well, so a connection coming back asks
         // again for the chapters that would not come, without a tap — and

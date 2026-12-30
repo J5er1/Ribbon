@@ -5359,6 +5359,13 @@ A77. **What passes between people over the page (2026-12-new-look; the
         entry, `CopyNewLook.swift` and `CopyExchanges.swift` are the list to
         carry across. Android ignores rows it does not know and is sent no
         push for them.
+A78. **The iPhone's lines, as far apart as they were meant to be
+      (2026-12-new-look).** Line spacing is a number of ems (1.72 at Book),
+      and Android sets it so. The iPhone gave it to a paragraph style that
+      multiplies the face's own line, which in Literata is already 1.485
+      ems, so its page was set at two and a half. `naturalLineMultiple` and
+      `extraLeading` now divide the face's whole line out, in both cores; the
+      slider, its places and what it saves are as they were.
 
 ## iOS (phase four): the second pass
 
@@ -7047,6 +7054,17 @@ I48. **The new look, "the open book" (2026-12-new-look).** The owner:
         they are never committed: a build fetches them from a private bucket
         (`ios/ci_scripts/ci_post_clone.sh`). Without them the welcome stands
         on its own colours.
+      - The original words open on a page of their own, one verse and
+        nothing else, where they were a panel over the page with the handles
+        live above it (amends A60 and A62). The line over the toolbar that
+        said the held word is gone: the toolbar has the verb. Owner:
+        *"opening the Hebrew should be the verse you highlight and show just
+        that verse that way you don't have a million other things"*.
+      - The book's stitched leather head, and the satin of its ribbon (I47),
+        are gone from the page: the ground, and your ribbon flat, in the
+        margin outside the notes' marks. Verse 1 has its number.
+      - A question comes up from the foot, on plates, where it was a card in
+        the middle (amends A35).
 
 ## Licensed translations (decided: API.Bible)
 

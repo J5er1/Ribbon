@@ -100,8 +100,6 @@ extension Copy {
     static let all = "All"
     static let marks = "Highlights"
     static let notesTitle = "Notes"
-    static let nothingSavedTitle = "What you mark is kept here"
-    static let nothingSavedBody = "Hold a verse as you read, then pick a colour or leave a note. Theirs are kept here too."
     static let showAnother = "Show another"
     static func markedThis(_ name: String?) -> String { name.map { "\($0) marked this" } ?? "You marked this" }
     static func wrote(_ name: String?) -> String { name.map { "\($0) wrote" } ?? "You wrote" }
@@ -245,4 +243,23 @@ extension Copy {
     static let whatsNewKeepsakeTitle = "A page for every finished book"
     static let whatsNewKeepsakeBody =
         "Its colour, both your ribbons, what you marked and what you said, and a picture of it to keep."
+
+    // The Hebrew, on its own page.
+    static let tapAWord = "Tap a word to see what it means"
+    static let sameWordAlso = "The same word, also here"
+    static let wordGrammar = "Grammar"
+
+    // Saved, before there is anything in it.
+    static let firstLineMarked = "The first line"
+    static let firstLineRest = " you highlight will be here."
+    static let firstLineBody = "So will every note, and every Hebrew word you keep."
+    static let howToHighlight = "Hold a verse to highlight it"
+    static let howToHebrew = "Tap Hebrew to look inside it"
+    static let howToNote = "Leave a note beside it"
+
+    // A quiet day, on the fire's own page.
+    static let quietDayHoldIt = "Hold to rest the fire for today."
+    static let quietDayRests = "The fire rests until tomorrow."
 }
+
+

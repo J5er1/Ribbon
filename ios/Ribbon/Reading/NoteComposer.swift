@@ -3,8 +3,7 @@ import RibbonCore
 
 // Leaving a note (S05): the toolbar rises from the bottom once something is
 // selected — the ink swatches, write, speak. Highlighting (S06) shares the
-// toolbar, and so does the original (A60): a third verb, and a line above
-// the inks saying the held word in the original, on glass of its own. While
+// toolbar, and so does the original (A60): a third verb. While
 // an end of the selection is part of a verse, "the verse", first on the
 // bar, widens it to the whole verse (A62). Nothing above the bar is bare on
 // the page (A66). Dismissed by tapping anywhere in the text.
@@ -29,10 +28,6 @@ struct LeaveToolbar: View {
     /// "the greek", "the hebrew", "the aramaic" — nil where the verses
     /// have no original words to show.
     var originalVerb: String? = nil
-    /// The held word, or the selection, in the original (§7.5); nil where
-    /// nothing under it links, which says nothing rather than something
-    /// wrong.
-    var originalLine: OriginalLine? = nil
     var onOriginal: () -> Void = {}
     /// "the verse", "the verses" — nil when the selection is whole verses
     /// already (A62).
@@ -49,13 +44,7 @@ struct LeaveToolbar: View {
                 SmallCaps(Copy.newNotesNeedTheRoom, size: 12)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
-                    .ribbonGlass(in: Capsule())
-            }
-            if let originalLine {
-                // It comes and goes as the handles find words and lose
-                // them: a fade, never a movement.
-                OriginalLineView(line: originalLine, onOpen: onOriginal)
-                    .transition(.opacity)
+                    .background(PageInk.raised, in: Capsule())
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 0) {
@@ -104,10 +93,16 @@ struct LeaveToolbar: View {
             }
             .padding(12)
             .frame(maxWidth: 440)
-            .ribbonGlass(in: RoundedRectangle(cornerRadius: RibbonShape.group, style: .continuous), interactive: true)
+            .background(PageInk.raised, in: RoundedRectangle(cornerRadius: RibbonShape.group, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: RibbonShape.group, style: .continuous)
+                    .strokeBorder(Palette.text.opacity(0.12), lineWidth: 1)
+            }
+            // It stands on the page's words, so they go into the dark
+            // before they reach it.
+            .shadow(color: Palette.ground, radius: 18, y: 6)
             .padding(.horizontal, 12)
         }
-        .animation(RibbonMotion.arrive, value: originalLine)
         .animation(RibbonMotion.arrive, value: wholeVerseVerb)
         // It rises from the foot of the page; under reduce motion it fades
         // in where it will be used (§11).

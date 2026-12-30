@@ -144,7 +144,7 @@ extension View {
     /// character Scripture lines, a way-in capsule a thousand points wide.
     /// A no-op at phone widths, so nothing branches on size class.
     func readableColumn(maxWidth: CGFloat = 620) -> some View {
-        frame(maxWidth: maxWidth)
+        frame(maxWidth: maxWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
     }
 }

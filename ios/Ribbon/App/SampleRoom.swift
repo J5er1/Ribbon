@@ -15,6 +15,8 @@ enum SampleScene: String {
     case tonightAsk, tonightInvited, pray, giveWord, words, talk, keepsake
     case welcome, name, who, them, begin, send, practice, passage
     case round, roundRibbon, roundHome, roundPlaces, roundEnd
+    case roomPage, text, told, downloads, person, invite, newRoom, inkPicker
+    case chapters, whereEveryone, jar, enterInvite, whatsNew, whatsNewAll, find, beingFound, question
 
     static var asked: SampleScene? {
         ProcessInfo.processInfo.environment["RIBBON_SCENE"].flatMap(SampleScene.init(rawValue:))
@@ -45,7 +47,13 @@ extension AppModel {
                 roomID: tuesday.id, personID: person.id,
                 ink: [.indigo, .rose, .jade, .ochre, .clay, .iris][index], joinedAt: ago(20 - Double(index))))
         }
+        state.hasAskedAboutNotifications = true
         guard ![.homeEmpty, .savedEmpty].contains(scene) else {
+            if scene == .savedEmpty {
+                let begun = Reading(roomID: room.id, bookID: "RUT", startedAt: ago(1))
+                state.readings = [begun]
+                state.positions = [ReadingPosition(readingID: begun.id, personID: me.id, chapter: 2, verse: 1, updatedAt: ago(1))]
+            }
             return AppModel(state: state, store: LocalStore(), presence: LocalPresenceService())
         }
         func fire(_ book: String, _ fed: [(Person, Double)]) -> Handiwork {
@@ -101,6 +109,7 @@ extension AppModel {
                 roomID: room.id, kind: .tonight, personID: maya.id,
                 at: Date(timeIntervalSinceNow: 3 * 3600), createdAt: ago(0.05)))
         }
+        if alone.contains(scene) { state.exchanges = [] }
         for room in state.rooms { state.caughtUp[room.id] = ago(2) }
         let model = AppModel(state: state, store: LocalStore(), presence: LocalPresenceService())
         if ![.homeQuiet, .togetherAlone, .send, .practice, .who, .them, .begin].contains(scene) {
@@ -133,7 +142,7 @@ struct SampleStage: View {
         stage
             .environment(model)
             .environment(\.colorScheme, .dark)
-            .preferredColorScheme(model.clothUnderClock ? .light : .dark)
+            .preferredColorScheme(model.clockOver ?? model.clothUnderClock ? .light : .dark)
     }
 
     @ViewBuilder
@@ -183,6 +192,34 @@ struct SampleStage: View {
             case .begin: OnboardingFlow(sample: .begin) {}
             case .send: OnboardingFlow(sample: .send) {}
             case .practice: OnboardingFlow(sample: .practice) {}
+            case .roomPage: MenuScreen(entry: .rooms, onSwitch: { _ in })
+            case .text: NavigationStack { TextSettingsScreen() }
+            case .told: NavigationStack { NotificationSettingsScreen() }
+            case .downloads: NavigationStack { DownloadsScreen() }
+            case .person:
+                NavigationStack {
+                    PersonScreen(personID: model.members(of: room).last?.personID ?? room.id, room: room, onOpenVerse: { _, _ in })
+                }
+            case .invite: over(room) { InviteSheet(room: room) }
+            case .newRoom: over(room) { NewRoomSheet { _ in } }
+            case .inkPicker: over(room) { InkPickerSheet(room: room) }
+            case .chapters:
+                over(room) { ChaptersSheet(reading: model.openReading(in: room)!, currentChapter: 2) { _ in } }
+            case .whereEveryone:
+                over(room) {
+                    RibbonListSheet(room: room, reading: model.openReading(in: room)!, chapter: 2, translation: .bsb) { _ in }
+                }
+            case .jar: NavigationStack { JarScreen(room: room) }
+            case .enterInvite: NavigationStack { JoinWithInviteScreen { _ in } }
+            case .whatsNew: WhatsNewScreen(release: WhatsNew.releases[0], onLeave: {})
+            case .whatsNewAll: WhatsNewScreen(history: WhatsNew.releases, onLeave: {})
+            case .find: NavigationStack { FindRoomScreen(onRoom: { _ in }, onPerson: { _ in }, onBeingFound: {}) }
+            case .beingFound: NavigationStack { BeingFoundScreen() }
+            case .question:
+                NavigationStack { shell(room) }
+                    .confirm(.constant(ConfirmState(
+                        question: Copy.takeOffTheShelfQuestion("Jonah"),
+                        choices: [ConfirmChoice(Copy.takeItOff, destructive: true) {}])), dismissTitle: Copy.keepIt)
             case .round: RoundTour(sample: .hello) {}
             case .roundRibbon: RoundTour(sample: .ribbon) {}
             case .roundHome: RoundTour(sample: .home) {}

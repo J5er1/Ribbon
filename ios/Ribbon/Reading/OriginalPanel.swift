@@ -1,118 +1,83 @@
 import SwiftUI
 import RibbonCore
 
-// The original, on the page (A60, §7). Not a sheet and not glass over the
-// verse: a panel in the bottom chrome, on the composers' paper, cross-faded
-// in from the leave toolbar the way write and speak are. The selection
-// stays above it with its handles live, and the panel says whatever the
-// handles now hold. A tap in the text leaves it, as it leaves a composer,
-// and the selection goes with it (A62).
-//
-// Above the toolbar, while a verse is held, a quieter line says the held
-// word in the original (§7.5) and is the same door into the panel.
+// The original (A60, §7), on a page of its own (I48). Owner: *"opening the
+// Hebrew should be the verse you highlight and show just that verse that
+// way you don't have a million other things"*. The verse as you read it,
+// its words under it in the order they were written, and at the foot the
+// one you touch: what it means, how it is said, and where else it is.
 
-/// The line over the toolbar: `λόγος · logos · Word`, one line.
-///
-/// It sits on the toolbar's own glass, hugging what it says, because it is
-/// drawn over the page: bare, the verses ran straight through it, and a
-/// muted Hebrew word with its points under a line of Literata could not be
-/// read (A66). The original word is set larger than the words around it and
-/// at full strength — Hebrew a step larger again, for its points; how to say
-/// it and what your version says stay muted beside it.
-struct OriginalLineView: View {
-    let line: OriginalLine
-    var onOpen: () -> Void
-
-    /// The held word in the line: Greek in Literata, Hebrew a step larger.
-    static let greekSize: CGFloat = 18
-    static let hebrewSize: CGFloat = 21
-
-    var body: some View {
-        Button(action: onOpen) {
-            said
-                .font(RibbonType.ui(14))
-                .foregroundStyle(Palette.muted)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .padding(.horizontal, 18)
-                // Small to read, a finger's height to take (§11).
-                .frame(minHeight: 44)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .ribbonGlass(in: Capsule(), interactive: true)
-        .padding(.horizontal, 16)
-        .frame(maxWidth: 420)
-        .accessibilityLabel(Copy.originalWordSpoken(line.translit, line.rendering ?? "", ""))
-        .accessibilityHint(Copy.originalLineAction)
-    }
-
-    /// The words in their own face at full strength, how to say them in
-    /// italic, and — for one word — what your version says for it, between
-    /// middle dots.
-    private var said: Text {
-        let word = Text(line.original)
-            .font(RibbonType.original(line.isHebrew ? Self.hebrewSize : Self.greekSize, hebrew: line.isHebrew))
-            .foregroundStyle(Palette.text)
-        let translit = Text(line.translit)
-            .font(RibbonType.scriptureItalic(14))
-        if let rendering = line.rendering {
-            return Text("\(word) · \(translit) · \(Text(rendering))")
-        }
-        return Text("\(word) · \(translit)")
-    }
+/// What the page was opened on, held so that it can leave still saying it.
+struct OriginalShown: Identifiable {
+    let id = UUID()
+    var selection: OriginalSelection
+    /// The page's own text, verse by verse, and where its poetic lines are
+    /// glued, so a line reads with its break.
+    var texts: [Int: String]
+    var breaks: [Int: [Int]]
+    /// The word to open on: the one held, when there was one.
+    var opening: OriginalSelection.WordID?
 }
 
-/// The panel (§7.2): the heading, the words under the selection in
-/// original order with each one's detail a tap away, and how the room's
-/// other versions say the same words.
-struct OriginalPanel: View {
+/// The same word in another verse, and what your version says for it.
+struct SameWord: Identifiable {
+    var id: String { at.formatted }
+    var at: VerseAddress
+    var said: String
+}
+
+struct OriginalPage: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let selection: OriginalSelection
+    let shown: OriginalShown
     let room: Room
-    /// The version on this page — yours.
+    /// The version on the page: yours.
     let translation: TranslationID
-    /// This page's own text, verse by verse: what you selected, exactly.
-    let pageTexts: [Int: String]
-    /// Where its poetic lines are glued, so a line reads with its break.
-    let pageBreaks: [Int: [Int]]
-    /// A little over half the screen; past that the panel scrolls.
-    let maxHeight: CGFloat
-    /// The word to open on: the one held, when the panel came from the line.
-    var opening: OriginalSelection.WordID?
+    var alsoSaid: (String, VerseAddress) -> [SameWord]
+    var onGo: (VerseAddress) -> Void
     var onClose: () -> Void
 
     @State private var openWord: OriginalSelection.WordID?
-    @State private var contentHeight: CGFloat = 0
+    @State private var same: [SameWord] = []
+    @State private var grammarOpen = false
     /// Strong's dictionary and the grammar's long forms, once read off the
     /// main thread. Until then a word shows without them; the dictionary is
-    /// over a megabyte, and the panel must not wait on it to open.
+    /// over a megabyte, and the page must not wait on it to open.
     @State private var lexicon: Lexicon?
     @State private var parsings: Parsings?
-    /// Licensed versions read by others here, streamed for this panel.
+    /// Licensed versions read by others here, streamed for this page.
     @State private var streamed: [TranslationID: ScriptureChapter] = [:]
-    /// Under VoiceOver, opening the panel hands the listener its heading.
+    /// Under VoiceOver, opening the page hands the listener its heading.
     @AccessibilityFocusState private var headingFocused: Bool
 
+    private var selection: OriginalSelection { shown.selection }
+
     var body: some View {
-        ScrollView {
-            content
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                    if abs(height - contentHeight) > 0.5 { contentHeight = height }
+        ScrollViewReader { proxy in
+            ScrollView {
+                content
+                    .padding(.horizontal, PageInk.margin)
+                    .padding(.top, 20)
+                    .padding(.bottom, 32)
+                    .readableColumn()
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+            .safeAreaInset(edge: .bottom, spacing: 0) { foot }
+            .onChange(of: openWord, initial: true) { _, open in
+                guard let open else { return }
+                // Clear of the plate, which has just grown.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(0.05))
+                    withAnimation(RibbonMotion.settle(still: reduceMotion)) { proxy.scrollTo(open, anchor: .center) }
                 }
+            }
         }
-        .scrollIndicators(.automatic)
-        .scrollBounceBehavior(.basedOnSize)
-        // As tall as what it says, up to the ceiling; then it scrolls.
-        .frame(height: min(max(contentHeight, 1), maxHeight))
-        .paper(.card)
-        .padding(.horizontal, 16)
-        .readableColumn()
-        // The way a composer is left, for a reader who cannot tap the text.
+        .room()
+        .preferredColorScheme(.dark)
         .accessibilityAction(.escape) { onClose() }
         .onAppear {
-            if openWord == nil { openWord = opening }
+            if openWord == nil { openWord = shown.opening }
         }
         .task {
             // The dictionary and the grammar are read once, the first time
@@ -125,8 +90,17 @@ struct OriginalPanel: View {
             parsings = read.1
         }
         .task(id: streamKey) { await stream() }
+        .task(id: openWord) {
+            grammarOpen = false
+            same = []
+            guard let word = opened, let strongs = word.word.strongs else { return }
+            // After the plate is up: looking through the book can wait for it.
+            try? await Task.sleep(for: .seconds(0.3))
+            guard !Task.isCancelled else { return }
+            let found = alsoSaid(strongs, address(of: word))
+            withAnimation(RibbonMotion.settle(still: reduceMotion)) { same = found }
+        }
         .task {
-            // After the cross-fade, so the focus lands on what is there.
             try? await Task.sleep(for: .seconds(RibbonMotion.arriveDuration))
             if UIAccessibility.isVoiceOverRunning { headingFocused = true }
         }
@@ -134,28 +108,46 @@ struct OriginalPanel: View {
 
     private var isHebrew: Bool { selection.language != .greek }
 
+    private var opened: OriginalSelection.Word? {
+        openWord.flatMap { id in selection.verses.flatMap(\.words).first { $0.id == id } }
+    }
+
+    private func address(of word: OriginalSelection.Word) -> VerseAddress {
+        VerseAddress(bookID: selection.bookID, chapter: selection.chapter, verse: word.verse)
+    }
+
     private var content: some View {
         let section = roomSection
-        return VStack(alignment: .leading, spacing: 16) {
-            Text(Copy.originalHeading(selection.language, selection.range.formatted))
-                .font(RibbonType.displayMedium(22))
-                .foregroundStyle(Palette.text)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityFocused($headingFocused)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(VerseRange(
+                    bookID: selection.bookID, chapter: selection.chapter,
+                    startVerse: selection.range.startVerse, endVerse: selection.range.endVerse).formatted)
+                    .font(RibbonType.displayMedium(28))
+                    .foregroundStyle(Palette.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($headingFocused)
+                Spacer(minLength: 8)
+                Text(selection.language.rawValue.capitalized)
+                    .font(RibbonType.ui(16))
+                    .foregroundStyle(PageInk.muted)
+            }
             ForEach(selection.verses) { verse in
                 verseWords(verse)
             }
             if selection.hasWholeFallback {
                 Text(Copy.originalWholeVerse(versionName(translation)))
-                    .font(RibbonType.ui(14))
-                    .foregroundStyle(Palette.muted)
+                    .font(RibbonType.ui(16))
+                    .foregroundStyle(PageInk.muted)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 20)
             }
             if section != .omitted {
                 inThisRoom(section)
+                    .padding(.top, 32)
             }
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -163,27 +155,25 @@ struct OriginalPanel: View {
 
     @ViewBuilder
     private func verseWords(_ verse: OriginalSelection.Verse) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // An address only when there is more than one verse to tell apart.
-            if selection.spansVerses {
-                SmallCaps(
-                    VerseAddress(bookID: selection.bookID, chapter: selection.chapter, verse: verse.verse).formatted,
-                    size: 11, color: Palette.muted.opacity(0.8))
+        VStack(alignment: .leading, spacing: 24) {
+            if let text = shown.texts[verse.verse] {
+                Text(OriginalSelection.spoken(text, from: 0, to: text.utf16.count, breaks: shown.breaks[verse.verse] ?? []))
+                    .font(RibbonType.scripture(22))
+                    .lineSpacing(5)
+                    .foregroundStyle(Palette.text)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             // Hebrew and Aramaic read from the right: the first word is the
             // rightmost, and a row that wraps carries on from the right.
-            WordFlow(rightToLeft: isHebrew) {
+            WordFlow(rightToLeft: isHebrew, spacing: 4, lineSpacing: 12) {
                 ForEach(verse.words) { word in
-                    wordColumn(word)
+                    wordColumn(word).id(word.id)
                 }
             }
-            if let open = openWord, let word = verse.words.first(where: { $0.id == open }) {
-                wordDetail(word)
-                    .transition(reduceMotion
-                        ? AnyTransition.opacity
-                        : AnyTransition.opacity.combined(with: .offset(y: -6)))
-            }
+            // The first letter stands on the margin, not its touch.
+            .padding(.horizontal, -10)
         }
+        .padding(.top, 16)
     }
 
     private func wordColumn(_ word: OriginalSelection.Word) -> some View {
@@ -196,29 +186,23 @@ struct OriginalPanel: View {
                 openWord = open ? nil : word.id
             }
         } label: {
-            VStack(spacing: 3) {
+            VStack(spacing: 4) {
                 Text(word.word.text)
-                    .font(RibbonType.original(hebrew ? 32 : 26, hebrew: hebrew))
-                    .foregroundStyle(Palette.text)
+                    .font(RibbonType.original(hebrew ? 36 : 28, hebrew: hebrew))
+                    .foregroundStyle(open ? Palette.chartreuse : Palette.text)
                     // Room above and below for the points, so a vowel
                     // under a letter is never clipped.
                     .padding(.vertical, hebrew ? 4 : 1)
-                Text(word.word.translit)
-                    .font(RibbonType.scriptureItalic(16))
-                    .foregroundStyle(PageInk.muted)
                 Text(word.rendering ?? Copy.originalNotOnItsOwn)
                     .font(RibbonType.ui(16))
-                    .foregroundStyle(word.rendering == nil ? PageInk.muted : Palette.text.opacity(0.85))
+                    .foregroundStyle(open ? Palette.text : PageInk.muted)
             }
             .multilineTextAlignment(.center)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background {
-                if open {
-                    RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous)
-                        .strokeBorder(Palette.chartreuse, lineWidth: 2)
-                }
-            }
+            .background(
+                PageInk.field.opacity(open ? 1 : 0),
+                in: RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous))
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -235,50 +219,155 @@ struct OriginalPanel: View {
         return parsings?.describe(parse)
     }
 
-    /// A word, opened: its dictionary form and how to say it, Strong's own
-    /// definition, its grammar here, and the number — small, last.
+    // MARK: The foot
+
+    /// What to do, until a word is touched; then the word.
+    private var foot: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let word = opened {
+                ScrollView {
+                    wordDetail(word)
+                        .padding(.horizontal, PageInk.margin)
+                        .padding(.top, 28)
+                }
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: 340)
+                .fixedSize(horizontal: false, vertical: true)
+                .id(word.id)
+                WordActions(room: room, word: given(word), verse: address(of: word), onBack: back)
+                    .padding(.horizontal, PageInk.margin)
+                    .padding(.top, 20)
+            } else {
+                HStack(spacing: 16) {
+                    RoundControl(symbol: "chevron.left", label: Copy.back, action: onClose)
+                        .keyboardShortcut(.cancelAction)
+                    Text(Copy.tapAWord)
+                        .font(RibbonType.ui(18))
+                        .foregroundStyle(Palette.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, PageInk.margin)
+                .padding(.top, 20)
+            }
+        }
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .readableColumn()
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
+                .fill(PageInk.raised)
+                .ignoresSafeArea(edges: .bottom)
+        }
+        .animation(RibbonMotion.settle(still: reduceMotion), value: openWord)
+    }
+
+    /// Back out of the word first, then out of the verse.
+    private func back() { openWord = nil }
+
+    private func given(_ word: OriginalSelection.Word) -> GivenWord {
+        GivenWord(
+            text: word.word.text, translit: word.word.translit, rendering: word.rendering,
+            meaning: word.word.strongs.flatMap { lexicon?.entry($0) }?.definition,
+            strongs: word.word.strongs, isHebrew: word.word.language(in: selection.bookID) != .greek)
+    }
+
+    /// A word, opened: what your version says for it and how it is said,
+    /// the word itself, Strong's definition, where else it is; and the
+    /// grammar behind a line, for whoever wants it.
     private func wordDetail(_ word: OriginalSelection.Word) -> some View {
         let entry = word.word.strongs.flatMap { lexicon?.entry($0) }
         let hebrew = word.word.language(in: selection.bookID) != .greek
-        return VStack(alignment: .leading, spacing: 6) {
-            if let entry {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(entry.lemma)
-                        .font(RibbonType.original(28, hebrew: hebrew))
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(word.rendering ?? Copy.originalNotOnItsOwn)
+                        .font(RibbonType.displayMedium(28))
                         .foregroundStyle(Palette.text)
-                        .padding(.vertical, hebrew ? 3 : 0)
-                    Text(entry.translit)
-                        .font(RibbonType.scriptureItalic(18))
-                        .foregroundStyle(Palette.muted)
-                }
-                if !entry.definition.isEmpty {
-                    Text(entry.definition)
-                        .font(RibbonType.ui(18))
-                        .foregroundStyle(Palette.text.opacity(0.85))
                         .fixedSize(horizontal: false, vertical: true)
+                    Text(word.word.translit)
+                        .font(RibbonType.scriptureItalic(18))
+                        .foregroundStyle(PageInk.muted)
+                }
+                Spacer(minLength: 8)
+                Text(word.word.text)
+                    .font(RibbonType.original(hebrew ? 48 : 36, hebrew: hebrew))
+                    .foregroundStyle(Palette.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .accessibilityHidden(true)
+            }
+            if let entry, !entry.definition.isEmpty {
+                Text(entry.definition)
+                    .font(RibbonType.ui(18))
+                    .foregroundStyle(Palette.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 14)
+            }
+            if !same.isEmpty {
+                Text(Copy.sameWordAlso)
+                    .font(RibbonType.ui(16))
+                    .foregroundStyle(PageInk.muted)
+                    .padding(.top, 18)
+                    .padding(.bottom, 8)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(same) { one in
+                            Button { onGo(one.at) } label: {
+                                HStack(spacing: 10) {
+                                    Text("\(one.at.chapter):\(one.at.verse)")
+                                        .font(RibbonType.uiMedium(16))
+                                        .foregroundStyle(PageInk.muted)
+                                    Text(one.said)
+                                        .font(RibbonType.scripture(18))
+                                        .foregroundStyle(Palette.text)
+                                }
+                                .lineLimit(1)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 48)
+                                .background(PageInk.field, in: RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous))
+                            }
+                            .buttonStyle(.pressable)
+                        }
+                    }
+                    .padding(.horizontal, PageInk.margin)
+                }
+                .scrollIndicators(.hidden)
+                .padding(.horizontal, -PageInk.margin)
+            }
+            if grammar(of: word) != nil || entry != nil {
+                Button { withAnimation(RibbonMotion.settle(still: reduceMotion)) { grammarOpen.toggle() } } label: {
+                    HStack {
+                        Text(Copy.wordGrammar).font(RibbonType.ui(16)).foregroundStyle(PageInk.muted)
+                        Spacer()
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(PageInk.muted)
+                            .rotationEffect(.degrees(grammarOpen ? 180 : 0))
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressable)
+                .padding(.top, 8)
+                if grammarOpen {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let grammar = grammar(of: word) { Text(grammar) }
+                        if let entry {
+                            Text("\(Text(entry.lemma).font(RibbonType.original(20, hebrew: hebrew)))  \(Text(entry.translit).font(RibbonType.scriptureItalic(16)))")
+                        }
+                        if let strongs = word.word.strongs {
+                            Text(Copy.originalStrongs(strongs)).foregroundStyle(PageInk.muted)
+                        }
+                    }
+                    .font(RibbonType.ui(16))
+                    .foregroundStyle(Palette.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 8)
                 }
             }
-            if let grammar = grammar(of: word) {
-                Text(grammar)
-                    .font(RibbonType.ui(16))
-                    .foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let strongs = word.word.strongs {
-                SmallCaps(Copy.originalStrongs(strongs), size: 11, color: Palette.muted.opacity(0.8))
-            }
-            // Heard, kept, or given to somebody (A77).
-            WordActions(
-                room: room,
-                word: GivenWord(
-                    text: word.word.text, translit: word.word.translit, rendering: word.rendering,
-                    meaning: entry?.definition, strongs: word.word.strongs, isHebrew: hebrew),
-                verse: VerseAddress(bookID: selection.bookID, chapter: selection.chapter, verse: word.verse))
-                .padding(.top, 8)
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 
@@ -420,7 +509,7 @@ struct OriginalPanel: View {
     /// this phone holds them; nil when its text is not here.
     private func says(in version: TranslationID) -> [OriginalSaying]? {
         if version == translation {
-            return selection.says(texts: pageTexts, breaks: pageBreaks, links: nil, exact: true)
+            return selection.says(texts: shown.texts, breaks: shown.breaks, links: nil, exact: true)
         }
         guard let chapter = chapter(in: version) else { return nil }
         let links = model.original.links(
@@ -498,7 +587,7 @@ struct RoomFaces: View {
                     image: model.portrait(reader.id))
                 .overlay(Circle().strokeBorder(Palette.rule, lineWidth: 1))
                 .padding(2)
-                .background(Circle().fill(Palette.surface))
+                .background(Circle().fill(Palette.ground))
                 .offset(x: Self.step * CGFloat(index))
                 .zIndex(Double(readers.count - index))
             }

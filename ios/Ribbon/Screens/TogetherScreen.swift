@@ -73,7 +73,8 @@ struct TogetherScreen: View {
         let members = model.members(of: room)
         // Six hang; a bigger group is all there in the list under them.
         let hung = Array(members.prefix(6))
-        let wide: CGFloat = hung.count > 4 ? 44 : 56
+        // Narrower as there are more, and always clear of the settings.
+        let wide: CGFloat = hung.count > 5 ? 34 : hung.count > 4 ? 40 : 56
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: hung.count > 4 ? 10 : 16) {
                 ForEach(Array(hung.enumerated()), id: \.element.id) { index, member in
@@ -362,7 +363,7 @@ struct ReadingWithSheet: View {
                         .frame(width: 10, height: index.isMultiple(of: 2) ? 44 : 34)
                 }
             }
-            .frame(width: 52, height: 48, alignment: .topLeading)
+            .frame(width: 48, height: 48, alignment: .topLeading)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.spokenName(of: room))
                     .font(RibbonType.uiMedium(18))

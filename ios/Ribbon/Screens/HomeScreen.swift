@@ -489,10 +489,10 @@ struct GoodPlaces: View {
                         Button { onChoose(id) } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 BookCover(bookID: id, width: 124, height: 124)
-                                    .padding(4)
                                     .overlay {
-                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        RoundedRectangle(cornerRadius: 15, style: .continuous)
                                             .strokeBorder(Palette.chartreuse, lineWidth: 2)
+                                            .padding(-5)
                                             .opacity(chosen == id ? 1 : 0)
                                     }
                                 Text(Bible.book(id: id)?.name ?? "")
@@ -505,7 +505,7 @@ struct GoodPlaces: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             .multilineTextAlignment(.leading)
-                            .frame(width: 132, alignment: .leading)
+                            .frame(width: 124, alignment: .leading)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.pressable)
@@ -513,7 +513,8 @@ struct GoodPlaces: View {
                         .accessibilityAddTraits(chosen == id ? [.isSelected] : [])
                     }
                 }
-                .padding(.horizontal, PageInk.margin - 4)
+                .padding(.horizontal, PageInk.margin)
+                .padding(.vertical, 6)
             }
             .scrollIndicators(.hidden)
         }

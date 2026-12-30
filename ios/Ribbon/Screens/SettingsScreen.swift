@@ -72,6 +72,20 @@ struct SettingsScreen: View {
                 .keyboardShortcut(.cancelAction)
                 .padding(.leading, PageInk.margin)
                 .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    // The list goes into the dark before it reaches the way
+                    // out.
+                    LinearGradient(
+                        stops: [
+                            .init(color: Palette.ground.opacity(0), location: 0),
+                            .init(color: Palette.ground, location: 0.45),
+                        ],
+                        startPoint: .top, endPoint: .bottom)
+                        .padding(.top, -28)
+                        .ignoresSafeArea(edges: .bottom)
+                        .allowsHitTesting(false)
+                }
         }
         .room()
         .toolbar(.hidden, for: .navigationBar)
@@ -159,16 +173,20 @@ struct SettingsScreen: View {
         }
         return Button(action: onNotifications) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(Copy.leftNotes([name ?? Copy.someone], voice: false, several: false))
-                    .font(RibbonType.uiMedium(16))
-                    .foregroundStyle(BookCloth.ink)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 14)
-                    .background(Palette.text, in: RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Laid over the tile, so that a long one runs off its edge
+                // rather than widening it.
+                Color.clear
+                    .frame(maxWidth: .infinity)
                     .frame(height: 48)
+                    .overlay(alignment: .leading) {
+                        Text(Copy.leftNotes([name ?? Copy.someone], voice: false, several: false))
+                            .font(RibbonType.uiMedium(16))
+                            .foregroundStyle(BookCloth.ink)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(14)
+                            .background(Palette.text, in: RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous))
+                    }
                     .accessibilityHidden(true)
                 Spacer(minLength: 16)
                 TileWords(title: Copy.whatYoureTold, detail: Copy.whatYoureToldDetail)
@@ -295,6 +313,14 @@ struct InkGrid: View {
                     Circle()
                         .fill(ink.color.opacity(holder == nil ? 1 : 0.22))
                         .frame(width: 34, height: 34)
+                        .overlay {
+                            // Whose it is, so that it is not a hole.
+                            if let holder {
+                                Text(holder.prefix(1).uppercased())
+                                    .font(.custom("AlegreyaSans-Medium", fixedSize: 16))
+                                    .foregroundStyle(ink.color)
+                            }
+                        }
                         .overlay {
                             Circle()
                                 .strokeBorder(ground, lineWidth: 2.5)

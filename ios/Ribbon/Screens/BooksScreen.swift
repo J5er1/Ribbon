@@ -54,12 +54,14 @@ struct BooksScreen: View {
                         .padding(.top, 32)
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .padding(.horizontal, PageInk.margin)
             .padding(.bottom, 40)
             .readableColumn()
         }
         .scrollIndicators(.hidden)
+        // Measured from outside the page: a shelf laid out from its own
+        // width would push that width out, and be laid out again.
+        .onGeometryChange(for: CGFloat.self) { min($0.size.width, 620) - PageInk.margin * 2 } action: { width = $0 }
         .scrollDismissesKeyboard(.immediately)
         .task(id: "\(translation.rawValue)\u{1}\(trimmed)") { await search() }
         .sheet(item: $taken, onDismiss: open) { book in
@@ -197,7 +199,7 @@ struct BooksScreen: View {
         let gap: CGFloat = 4
         // Seven to a board on a phone: each spine as wide as a finger.
         let across = max(1, Int((width + gap) / (44 + gap)))
-        let spine = (width - gap * CGFloat(across - 1)) / CGFloat(across)
+        let spine = max(1, ((width - gap * CGFloat(across - 1)) / CGFloat(across)).rounded(.down))
         let boards = stride(from: 0, to: books.count, by: across).map {
             Array(books.enumerated())[$0..<min($0 + across, books.count)]
         }
@@ -216,8 +218,8 @@ struct BooksScreen: View {
                             .accessibilityLabel(Copy.bookSpoken(
                                 book.name, reading: opened.contains(book.id), finished: finished.contains(book.id)))
                         }
-                        Spacer(minLength: 0)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     // The board they stand on.
                     RoundedRectangle(cornerRadius: 1.5)
                         .fill(PageInk.field)
@@ -419,7 +421,7 @@ struct BookSheet: View {
                         .foregroundStyle(PageInk.muted)
                         .padding(.horizontal, PageInk.margin)
                         .padding(.top, 16)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 8)], spacing: 8) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
                         ForEach(1...book.chapterCount, id: \.self) { chapter in
                             Button {
                                 onOpen(chapter == mine?.chapter ? nil

@@ -19,34 +19,31 @@ struct QuietDayHold: View {
         HStack(spacing: 14) {
             BankedCoals()
                 .frame(width: 40, height: 30)
+                .opacity(marked ? 0.6 : 1)
             VStack(alignment: .leading, spacing: 2) {
-                Text(Copy.markAQuietDay)
-                    .font(RibbonType.displayMedium(18))
-                    .foregroundStyle(Color(hex: "E6CFA2").opacity(marked ? 0.55 : 0.95))
-                    .shadow(color: .black.opacity(0.7), radius: 0, y: -1)
-                Text(marked ? Copy.quietDayMarked : Copy.quietDayHold)
-                    .font(RibbonType.ui(13))
-                    .foregroundStyle(FootInk.detail)
+                Text(marked ? Copy.quietDayMarked : Copy.markAQuietDay)
+                    .font(RibbonType.uiMedium(18))
+                    .foregroundStyle(Palette.text)
+                Text(marked ? Copy.quietDayRests : Copy.quietDayHoldIt)
+                    .font(RibbonType.ui(16))
+                    .foregroundStyle(PageInk.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
         .padding(.vertical, 14)
-        .frame(minHeight: 64)
+        .frame(minHeight: 72)
         .background {
-            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-            ZStack(alignment: .leading) {
-                shape.fill(Color(hex: "2F241B"))
-                // The warmth, filling as it is held.
-                GeometryReader { proxy in
-                    Rectangle()
-                        .fill(Palette.flameDeep.opacity(0.32))
-                        .frame(width: proxy.size.width * fill)
-                }
-                .clipShape(shape)
-                shape.strokeBorder(Color(hex: "8A6A4A").opacity(0.5), lineWidth: 1)
+            let shape = RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous)
+            // The warmth, filling as it is held.
+            GeometryReader { proxy in
+                Rectangle()
+                    .fill(Palette.flameDeep.opacity(0.4))
+                    .frame(width: proxy.size.width * fill)
             }
-            .shadow(color: .black.opacity(0.45), radius: 4, y: 2)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Palette.text.opacity(0.28), lineWidth: 1.5) }
         }
         .contentShape(Rectangle())
         .onLongPressGesture(minimumDuration: Self.hold, maximumDistance: 24) {
@@ -71,11 +68,6 @@ struct QuietDayHold: View {
             if !marked { onMarked() }
         }
     }
-}
-
-/// The colours the cover's words come in.
-enum FootInk {
-    static let detail = Color(hex: "BFA982").opacity(0.8)
 }
 
 /// A fire banked for a quiet day (§4.7), small, for the quiet day's row

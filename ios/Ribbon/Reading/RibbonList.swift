@@ -2,9 +2,8 @@ import SwiftUI
 import RibbonCore
 
 // The book's ribbon (I47). It is the room's ribbon pulled up out of the
-// foot, and it stays: it comes out from under the book's leather head at the
-// top of the screen, as it comes out of the foot in the room, and hangs down
-// the page in the gap between the notes' marks and the words, its tail on
+// foot, and it stays: it hangs over the top edge of the screen, as it does at
+// home, down the page's margin outside the notes' marks (I48), its tail on
 // the reading line — the line your place is read from, so the ribbon is
 // always at where you are. Pull it down, anywhere along it, and the page
 // comes down with it, back to the room: the way in, reversed. Tap it, or
@@ -49,20 +48,18 @@ struct PageRibbon: View {
     static let slack: CGFloat = 34
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The room's ribbon, near enough: as wide as the gap between the
-    /// notes' marks and the words allows (the owner found the first one, at
-    /// 12, did not match the room's).
-    static let width: CGFloat = 16
+    /// Narrow enough to lie in the margin and never touch the words.
+    static let width: CGFloat = 9
 
     /// Where the ribbon hangs on a screen this size: its centre across, in
-    /// the page's gutter just before the words; its top, out from under the
-    /// leather head; and its tail, at the reading line (the upper third,
-    /// just above, as a landed verse rests). The root's flight lands on the
-    /// same place.
+    /// the margin, clear of the notes' marks; its top, over the edge of the
+    /// screen; and its tail, at the reading line (the upper third, just
+    /// above, as a landed verse rests). The root's flight lands on the same
+    /// place.
     static func place(screen: CGSize, safeTop: CGFloat, columnWidth: CGFloat, margin: CGFloat) -> (x: CGFloat, top: CGFloat, tail: CGFloat) {
         let width = columnWidth > 0 ? columnWidth : min(screen.width, 680)
         let column = (screen.width - width) / 2
-        return (column + margin + 25, LeatherHead.height(safeTop: safeTop) - 2, safeTop + screen.height * 0.3 - 6)
+        return (column + margin + 11, -8, safeTop + screen.height * 0.3 - 6)
     }
 
     /// The window the page lies in: its size, and how far down the clock
@@ -95,6 +92,9 @@ struct PageRibbon: View {
             let toward = reduceMotion ? 0 : -atan2(tug.width, reach) * 180 / .pi
             let give = reduceMotion ? 0 : min(max(tug.height, 0), Self.slack) * 0.25
             ZStack(alignment: .topLeading) {
+                // The words go into the dark before they reach the clock.
+                PageHead()
+                    .frame(width: screen.width, height: PageHead.height(safeTop: safeTop))
                 SatinRibbon()
                     .frame(width: Self.width, height: place.tail + dip + give - place.top)
                     .rotationEffect(.degrees(min(14, max(-14, toward))), anchor: .top)
@@ -104,9 +104,6 @@ struct PageRibbon: View {
                     .offset(x: place.x - Self.width / 2, y: place.top)
                     .opacity(hidden ? 0 : 1)
                     .allowsHitTesting(false)
-                // The head it comes out from under.
-                LeatherHead()
-                    .frame(width: screen.width, height: LeatherHead.height(safeTop: safeTop))
                 // All of it is the handle, not just its tail: a band down
                 // its length, clear of the notes' marks to one side and no
                 // more than the first of the words on the other, and a wider
@@ -178,8 +175,8 @@ private struct RibbonHold: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.addRect(CGRect(
-            x: x - PageRibbon.width / 2 - 2, y: top,
-            width: PageRibbon.width + 4, height: max(0, tail - top)))
+            x: x - 11, y: top,
+            width: 22, height: max(0, tail - top)))
         path.addRect(CGRect(x: x - 22, y: tail - 44, width: 44, height: 64))
         return path
     }

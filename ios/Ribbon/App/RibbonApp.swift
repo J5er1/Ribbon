@@ -82,7 +82,9 @@ struct RibbonApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     private var clockIsDark: Bool {
-        guard let model, markSettled, model.isOnboardedPerson else { return false }
+        guard let model, markSettled else { return false }
+        if let over = model.clockOver { return over && model.whatsNew == nil }
+        guard model.isOnboardedPerson else { return false }
         return model.clothUnderClock && model.whatsNew == nil && !model.showingRound
     }
 
@@ -289,6 +291,11 @@ struct RootView: View {
             }
         }
         .animation(RibbonMotion.settle, value: onboarding)
+        // The book and the menu come up over a page that may have spoken
+        // for the clock: it is theirs now.
+        .onChange(of: openReading != nil || menu != nil) { _, over in
+            if over { model.clockOver = nil }
+        }
     }
 
     @ViewBuilder

@@ -10,12 +10,20 @@ struct CatchUpScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let room: Room
-    let left: [LeftForYou]
     var onOpen: (Reading, ReadingPlace?) -> Void
 
+    /// What there was when it was opened. Being seen takes a thing off the
+    /// list everywhere else, and must not take it out from under you here.
+    @State private var left: [LeftForYou]
     @State private var at = 0
     @State private var replying = false
     @FocusState private var focused: Bool
+
+    init(room: Room, left: [LeftForYou], onOpen: @escaping (Reading, ReadingPlace?) -> Void) {
+        self.room = room
+        self.onOpen = onOpen
+        _left = State(initialValue: left)
+    }
 
     var body: some View {
         GeometryReader { outer in
@@ -39,6 +47,11 @@ struct CatchUpScreen: View {
                 .scrollIndicators(.hidden)
                 .scrollDismissesKeyboard(.interactively)
                 .ignoresSafeArea(edges: .top)
+                .overlay(alignment: .bottom) {
+                    LinearGradient(colors: [Palette.ground.opacity(0), Palette.ground], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 28)
+                        .allowsHitTesting(false)
+                }
                 if !focused {
                     Bookplate(title: at + 1 < left.count ? Copy.nextOne : Copy.done) { goOn() }
                         .padding(.horizontal, PageInk.margin)
@@ -48,7 +61,7 @@ struct CatchUpScreen: View {
             }
         }
         .room()
-        .preferredColorScheme(.light)
+        .clock(overLight: true)
         .onAppear { seen() }
         .onChange(of: at) { _, _ in seen() }
     }
@@ -103,7 +116,7 @@ struct CatchUpScreen: View {
                     Text(prayer.body ?? "").font(RibbonType.displayMedium(28)).lineSpacing(4)
                 default:
                     if let range = range(one), let quote = model.quote(range, room: room) {
-                        Text(quote).font(RibbonType.scripture(28)).lineSpacing(6).lineLimit(9).minimumScaleFactor(0.75)
+                        Text(quote).font(RibbonType.scripture(quote.count > 150 ? 22 : 28)).lineSpacing(quote.count > 150 ? 4 : 6)
                     }
                 }
             }

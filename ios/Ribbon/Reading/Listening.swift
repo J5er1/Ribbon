@@ -158,7 +158,7 @@ struct ListeningBar: View {
             .buttonStyle(.pressable)
         }
         .padding(8)
-        .ribbonGlass(in: RoundedRectangle(cornerRadius: RibbonShape.group, style: .continuous))
+        .background(PageInk.field, in: RoundedRectangle(cornerRadius: RibbonShape.group, style: .continuous))
         .padding(.horizontal, 16)
         .readableColumn()
     }

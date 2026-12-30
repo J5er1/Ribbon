@@ -97,48 +97,23 @@ struct LeatherPlate: View {
     }
 }
 
-/// The head of the book (I47): the same leather across the top of the page,
-/// behind the clock, stitched, with the pages' gilt along its foot — where
-/// the ribbon comes out, as it comes out of the foot in the room. The owner
-/// found the page's ribbon, hanging from nothing, *"doenst match the
-/// style"*.
-struct LeatherHead: View {
-    /// As tall as the status bar, and a few points more for the gilt.
-    static func height(safeTop: CGFloat) -> CGFloat { max(safeTop, 20) + 6 }
+/// The top of the page, under the clock (I48): the ground, so that the words
+/// go into the dark before they reach it. It was a strip of stitched leather
+/// (I47), which the open book has no use for.
+struct PageHead: View {
+    /// As tall as the status bar, and the fade under it.
+    static func height(safeTop: CGFloat) -> CGFloat { max(safeTop, 20) + 14 }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            // Darkest at the very top, where it goes over the edge of the
-            // book; a shade lighter where the light falls, at its foot.
-            LinearGradient(
-                colors: [Color(hex: "120C08"), Color(hex: "241911")],
-                startPoint: .top, endPoint: .bottom)
-            Image("PaperGrain")
-                .resizable(resizingMode: .tile)
-                .opacity(0.30)
-                .blendMode(.overlay)
-            Image("PaperGrain")
-                .resizable(resizingMode: .tile)
-                .scaleEffect(1.9, anchor: .topLeading)
-                .opacity(0.14)
-                .blendMode(.multiply)
-            Canvas { context, size in
-                var path = Path()
-                let y = size.height - 8
-                path.move(to: CGPoint(x: 10, y: y))
-                path.addLine(to: CGPoint(x: size.width - 10, y: y))
-                let dash = StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: [5, 4])
-                context.stroke(path.offsetBy(dx: 0, dy: 1), with: .color(.black.opacity(0.6)), style: dash)
-                context.stroke(path, with: .color(Color(hex: "C9A86A").opacity(0.45)), style: dash)
-            }
-            // The gilt, along its foot.
-            Rectangle()
-                .fill(Color(hex: "C9A24A"))
-                .frame(height: 1.5)
-        }
-        .shadow(color: .black.opacity(0.55), radius: 8, y: 3)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        LinearGradient(
+            stops: [
+                .init(color: Palette.ground, location: 0),
+                .init(color: Palette.ground, location: 0.78),
+                .init(color: Palette.ground.opacity(0), location: 1),
+            ],
+            startPoint: .top, endPoint: .bottom)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

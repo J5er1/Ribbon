@@ -1554,7 +1554,7 @@ struct ChapterTextView: UIViewRepresentable {
                         string: "\u{2028}",
                         attributes: [.paragraphStyle: style, .font: bodyFont]))
                 }
-                if let verse = span.v, verse != 1 {
+                if let verse = span.v, verse > 0 {
                     // The verse number: small caps superscript, ~45%, or
                     // clearer (A68). Where it is set is kept, for a tap on
                     // it (A62). After it, its thin space and then a word

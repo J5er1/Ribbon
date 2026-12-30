@@ -73,6 +73,8 @@ struct ReadingScreen: View {
     /// composer has the focus and the page's selection has let go (S05).
     @State private var heldVerse: VerseAddress?
     @State private var composer: ComposerState?
+    /// A verse's own words, on a page of their own over this one.
+    @State private var original: OriginalShown?
     @State private var recorder = VoiceRecorder()
     @State private var editingNote: Note?
     /// A mark you made just now, revealed along its words (A41d).
@@ -194,16 +196,13 @@ struct ReadingScreen: View {
         case toolbar
         case write(VerseAddress)
         case speak(VerseAddress)
-        /// The original words of the selection (A60, §7): opened on a word
-        /// when it came from the held word's line.
-        case original(OriginalSelection.WordID?)
 
         /// The toolbar and the panel follow the selection as it moves.
         /// Write and speak take the focus, and the page lets go of it; the
         /// verse they are on stays held (A62).
         var followsSelection: Bool {
             switch self {
-            case .toolbar, .original: return true
+            case .toolbar: return true
             case .write, .speak: return false
             }
         }
@@ -735,16 +734,30 @@ struct ReadingScreen: View {
             guard let scene = SampleScene.asked else { return }
             try? await Task.sleep(for: .seconds(2.5))
             switch scene {
-            case .selecting: select(.whole(4), chapter: 2)
+            case .selecting: land(at: verse, animated: false); select(.whole(4), chapter: 2)
             case .hebrew: openOriginal(chapter: 2, verse: 4)
-            case .hebrewWord: select(.whole(4), chapter: 2, opening: .original(.init(verse: 4, index: 1)))
-            case .openNote: toggleNote(at: verse)
+            case .hebrewWord:
+                showOriginal(
+                    VerseRange(bookID: reading.bookID, chapter: 2, startVerse: 4, endVerse: 4),
+                    chapter: 2, word: .init(verse: 4, index: 11))
+            case .openNote: land(at: verse, animated: false); toggleNote(at: verse)
             case .listening: listen(at: verse)
-            case .laid: model.layTheRibbon(in: reading, at: verse)
+            case .laid: land(at: verse, animated: false); model.layTheRibbon(in: reading, at: verse)
             default: break
             }
         }
 #endif
+        .fullScreenCover(item: $original) { shown in
+            OriginalPage(
+                shown: shown, room: room, translation: translation, alsoSaid: alsoSaid,
+                onGo: { address in
+                    original = nil
+                    clearSelection()
+                    endFollow()
+                    land(at: address, animated: true)
+                },
+                onClose: { original = nil })
+        }
         .sheet(isPresented: $showChapters) {
             ChaptersSheet(reading: reading, currentChapter: currentChapter) { chapter in
                 showChapters = false
@@ -847,6 +860,7 @@ struct ReadingScreen: View {
                     onMarkDrawn: { justMarked = nil },
                     onNoteSlot: { y in noteSlotY[n] = y })
 
+                originalName(over: n)
                 laidRibbon(chapter: n)
                 gutterMarks(chapter: n)
                 openNoteCard(chapter: n)
@@ -982,6 +996,28 @@ struct ReadingScreen: View {
         return (openNoteVerse.verse, noteCardHeight)
     }
 
+    // MARK: The book's own name
+
+    /// Across from the chapter's name, the book's in the language it was
+    /// written in, where there is room for both.
+    @ViewBuilder
+    private func originalName(over n: Int) -> some View {
+        let title = OriginalTitle.of(reading.bookID)
+        let heading = book?.chapterHeading(n) ?? ""
+        let hinted = n == 1 && !model.state.hasSeenMarginHint
+        if !hinted, !dynamicTypeSize.isAccessibilitySize, heading.count + title.text.count < 19 {
+            Text(title.text)
+                .font(RibbonType.original(title.hebrew ? 30 : 22, hebrew: title.hebrew))
+                .foregroundStyle(PageInk.muted)
+                .lineLimit(1)
+                .frame(height: RibbonType.uiLiterata(40, weight: 500).lineHeight)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, 26 + pageMargin)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
     // MARK: The ribbon, laid (A77)
 
     /// Your ribbon where you laid it, lying in from the page's edge at the
@@ -1054,7 +1090,7 @@ struct ReadingScreen: View {
                 GutterStack(notes: stack, roomID: room.id) {
                     toggleNote(at: VerseAddress(bookID: reading.bookID, chapter: chapter, verse: verse))
                 }
-                .position(x: pageMargin + 14, y: y)
+                .position(x: pageMargin + 25, y: y)
                 // A note opening above moves the verses under it down over
                 // 400 ms (S04, I32), and their marks go with them rather
                 // than arriving first.
@@ -1145,18 +1181,11 @@ struct ReadingScreen: View {
     @ViewBuilder
     private var bottomChrome: some View {
         switch composer {
-        case .toolbar, .original:
+        case .toolbar:
             SelectionChrome(
                 selection: selection,
-                composer: composer ?? .toolbar,
                 room: room,
-                translation: translation,
-                maxPanelHeight: viewportHeight * 0.55,
                 originalContext: { originalContext(chapter: $0) },
-                pageText: { n in
-                    let page = chapterContent(n)
-                    return (page?.ownTexts() ?? [:], page?.ownSpanBreaks() ?? [:])
-                },
                 onHighlight: { range, chapter, ink in highlight(range, chapter: chapter, ink: ink) },
                 // The toolbar gives way to what it opened: a cross-fade in
                 // the same place, rather than a cut. The verse stays held,
@@ -1177,18 +1206,18 @@ struct ReadingScreen: View {
                     }
                     pages[address.chapter]?.clearSelection()
                 },
-                // The verb and the line open the same panel, on the held
-                // word when there is one (§7.3, §7.5).
+                // One verse, and only that verse, on a page of its own (I48).
                 onOriginal: { word in
-                    withAnimation(RibbonMotion.arrive) { composer = .original(word) }
+                    if let range = selection.range, let chapter = selection.chapter {
+                        showOriginal(range, chapter: chapter, word: word)
+                    }
                 },
                 onWholeVerses: { range, chapter in select(PageEnds(range).wholeVerses, chapter: chapter) },
                 onLay: reading.isFinished ? nil : { address in
                     withAnimation(RibbonMotion.settle) { model.layTheRibbon(in: reading, at: address) }
                     Haptics.shared.ribbonFarEnough()
                     clearSelection()
-                },
-                onClose: { clearSelection() })
+                })
         case .write(let address):
             WriteComposer(
                 verse: address,
@@ -1263,6 +1292,20 @@ struct ReadingScreen: View {
                 }
             }
             .padding(.bottom, 6)
+            .frame(maxWidth: .infinity)
+            .background {
+                // The words go into the dark before they reach the bar.
+                LinearGradient(
+                    stops: [
+                        .init(color: Palette.ground.opacity(0), location: 0),
+                        .init(color: Palette.ground.opacity(0.92), location: 0.5),
+                        .init(color: Palette.ground, location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom)
+                    .padding(.top, -36)
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+            }
             .animation(RibbonMotion.arrive, value: model.followingPersonID == nil)
         }
     }
@@ -1335,81 +1378,49 @@ struct ReadingScreen: View {
             .accessibilityLabel(Copy.listen)
         }
         .padding(.horizontal, 6)
-        .ribbonGlass(in: Capsule())
-        .frame(maxWidth: 360)
-        .padding(.horizontal, 24)
+        .background(PageInk.field, in: RoundedRectangle(cornerRadius: RibbonShape.group, style: .continuous))
+        .frame(maxWidth: 400)
+        .padding(.horizontal, PageInk.margin)
     }
 
-    /// The foot of the page while something is selected (A62): the toolbar
-    /// or the original panel, both following the selection as the handles
-    /// move. A view of its own, so a handle crossing a word re-reads this
-    /// and nothing else.
+    /// The foot of the page while something is selected (A62): the toolbar,
+    /// following the selection as the handles move. A view of its own, so a
+    /// handle crossing a word re-reads this and nothing else.
     private struct SelectionChrome: View {
         let selection: PageSelection
-        let composer: ComposerState
         let room: Room
-        let translation: TranslationID
-        /// A little over half the screen; past that the panel scrolls.
-        let maxPanelHeight: CGFloat
         var originalContext: (Int) -> OriginalContext
-        /// A chapter's own text and its poetic line breaks, verse by verse.
-        var pageText: (Int) -> (texts: [Int: String], breaks: [Int: [Int]])
         var onHighlight: (VerseRange, Int, Ink) -> Void
         var onWrite: (VerseAddress) -> Void
         var onSpeak: (VerseAddress) -> Void
         var onOriginal: (OriginalSelection.WordID?) -> Void
         var onWholeVerses: (VerseRange, Int) -> Void
         var onLay: ((VerseAddress) -> Void)?
-        var onClose: () -> Void
 
         var body: some View {
             if let range = selection.range, let chapter = selection.chapter {
-                switch composer {
-                case .toolbar:
-                    let context = originalContext(chapter)
-                    let chosen = context.selection(range)
-                    // One word selected is the word held: the line says it,
-                    // with what your version says for it (A60, §7.5).
-                    let line = context.line(range, held: selection.held)
-                    let verse = VerseAddress(bookID: range.bookID, chapter: chapter, verse: range.startVerse)
-                    LeaveToolbar(
-                        room: room,
-                        range: range,
-                        roomPaused: room.isPaused,
-                        onHighlight: { ink in onHighlight(range, chapter, ink) },
-                        onWrite: { onWrite(verse) },
-                        onSpeak: { onSpeak(verse) },
-                        originalVerb: chosen.map { $0.language.rawValue.capitalized },
-                        originalLine: line,
-                        onOriginal: { onOriginal(line?.opens) },
-                        // Only while an end is partial: whole verses need no
-                        // widening.
-                        wholeVerseVerb: range.isWholeVerses
-                            ? nil : Copy.wholeVerse,
-                        onWholeVerse: { onWholeVerses(range, chapter) },
-                        onLay: onLay.map { lay in { lay(verse) } })
-                    .padding(.bottom, 14)
-                case .original(let opening):
-                    // The panel says whatever is selected now — the handles
-                    // stay live above it — and a tap in the text leaves it,
-                    // selection and all, as it leaves a composer.
-                    if let chosen = originalContext(chapter).selection(range) {
-                        let page = pageText(chapter)
-                        OriginalPanel(
-                            selection: chosen,
-                            room: room,
-                            translation: translation,
-                            pageTexts: page.texts,
-                            pageBreaks: page.breaks,
-                            maxHeight: maxPanelHeight,
-                            opening: opening,
-                            onClose: onClose)
-                        .padding(.bottom, 10)
-                        .transition(.opacity)
-                    }
-                case .write, .speak:
-                    EmptyView()
-                }
+                let context = originalContext(chapter)
+                let chosen = context.selection(range)
+                // One word selected is the word held: the original opens on
+                // it (A60, §7.5).
+                let line = context.line(range, held: selection.held)
+                let verse = VerseAddress(bookID: range.bookID, chapter: chapter, verse: range.startVerse)
+                LeaveToolbar(
+                    room: room,
+                    range: range,
+                    roomPaused: room.isPaused,
+                    onHighlight: { ink in onHighlight(range, chapter, ink) },
+                    onWrite: { onWrite(verse) },
+                    onSpeak: { onSpeak(verse) },
+                    originalVerb: chosen.map { $0.language.rawValue.capitalized },
+                    onOriginal: { onOriginal(line?.opens) },
+                    // Only while an end is partial: whole verses need no
+                    // widening.
+                    wholeVerseVerb: range.isWholeVerses
+                        ? nil : Copy.wholeVerse,
+                    onWholeVerse: { onWholeVerses(range, chapter) },
+                    onLay: onLay.map { lay in { lay(verse) } })
+                .padding(.bottom, 14)
             }
         }
     }
@@ -1604,8 +1615,43 @@ struct ReadingScreen: View {
     /// one the earliest manuscripts lack — is selected, with the toolbar.
     private func openOriginal(chapter: Int, verse: Int) {
         let range = VerseRange(bookID: reading.bookID, chapter: chapter, startVerse: verse, endVerse: verse)
-        let opens = originalContext(chapter: chapter).selection(range) != nil
-        select(.whole(verse), chapter: chapter, opening: opens ? .original(nil) : .toolbar)
+        select(.whole(verse), chapter: chapter)
+        showOriginal(range, chapter: chapter)
+    }
+
+    /// The selection's own words, on a page of their own. The verse is
+    /// still held when the page is closed, with everything there is to do
+    /// with it.
+    private func showOriginal(_ range: VerseRange, chapter: Int, word: OriginalSelection.WordID? = nil) {
+        guard let chosen = originalContext(chapter: chapter).selection(range) else { return }
+        let page = chapterContent(chapter)
+        original = OriginalShown(
+            selection: chosen, texts: page?.ownTexts() ?? [:], breaks: page?.ownSpanBreaks() ?? [:], opening: word)
+    }
+
+    /// The same word, elsewhere in this book, and what your version says
+    /// for it there: the next few after this verse, then round to the
+    /// front.
+    private func alsoSaid(_ strongs: String, besides here: VerseAddress) -> [SameWord] {
+        guard let whole = model.original.original(reading.bookID) else { return [] }
+        var places: [(chapter: Int, verse: Int, index: Int)] = []
+        for chapter in whole.chapters {
+            for verse in chapter.verses where chapter.n != here.chapter || verse.v != here.verse {
+                if let index = verse.words.firstIndex(where: { $0.strongs == strongs }) {
+                    places.append((chapter: chapter.n, verse: verse.v, index: index))
+                }
+            }
+        }
+        let after = places.firstIndex { ($0.chapter, $0.verse) > (here.chapter, here.verse) } ?? 0
+        var found: [SameWord] = []
+        for place in (places[after...] + places[..<after]).prefix(8) {
+            guard let said = originalContext(chapter: place.chapter).rendering(of: place.index, verse: place.verse)
+            else { continue }
+            found.append(SameWord(
+                at: VerseAddress(bookID: reading.bookID, chapter: place.chapter, verse: place.verse), said: said))
+            if found.count == 3 { break }
+        }
+        return found
     }
 
     private func tapVerse(chapter: Int, verse: Int) {

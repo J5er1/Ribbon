@@ -109,7 +109,7 @@ struct MarkSheet: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
-        .exchangeSheet()
+        .exchangeSheet([.fraction(0.72), .large])
     }
 
     private var isHebrew: Bool {

@@ -3,79 +3,19 @@ import RibbonCore
 
 // The ribbon that lies in the book, and its way up into it (I47).
 
-/// A satin ribbon (I47): one colour, a soft sheen down it where the light
-/// falls, the faint grain of the weave, and a swallowtail. It was shaded
-/// harder — dark selvedges, a bright stripe, a fold darkening one side of
-/// the tail — and the owner found it *"weird and too harsh"*.
-///
-/// With `glint`, a band of light runs up it every few seconds, from the
-/// tail to where it comes out — the way it is pulled.
+/// The ribbon in the book: the logo's, flat, in your own colour (I48). It
+/// was satin, with a sheen and a weave (I47), and at the width a margin
+/// allows that was only noise.
 struct SatinRibbon: View {
-    var glint = false
-
-    /// A glint every so often, and how long it takes to run up.
-    private static let period = 4.2
-    private static let run = 1.1
     static let colour = Color(hex: "C2CF5A")
     /// Yours, in the book (I48): the colour your ribbon hangs in at home,
     /// so that it is one ribbon wherever it is seen.
     @Environment(\.ribbonColour) private var ribbonColour
 
     var body: some View {
-        Group {
-            if glint {
-                TimelineView(.animation(minimumInterval: 1 / 30)) { context in
-                    let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period)
-                    canvas(glintAt: t < Self.run ? t / Self.run : nil)
-                }
-            } else {
-                canvas(glintAt: nil)
-            }
-        }
-        .shadow(color: .black.opacity(0.45), radius: 1.5, x: 1, y: 2)
-        .accessibilityHidden(true)
-    }
-
-    /// `glintAt`: how far up the ribbon the light has run, 0...1, or none.
-    private func canvas(glintAt progress: Double?) -> some View {
-        Canvas { context, size in
-            let w = size.width, h = size.height
-            let notch: CGFloat = min(9, w * 0.6)
-            var shape = Path()
-            shape.move(to: .zero)
-            shape.addLine(to: CGPoint(x: w, y: 0))
-            shape.addLine(to: CGPoint(x: w, y: h))
-            shape.addLine(to: CGPoint(x: w / 2, y: h - notch))
-            shape.addLine(to: CGPoint(x: 0, y: h))
-            shape.closeSubpath()
-            var satin = context
-            satin.clip(to: shape)
-            satin.fill(Path(CGRect(origin: .zero, size: size)), with: .color(ribbonColour))
-            // The sheen: a soft band of light down it, a little left of the
-            // middle, where satin catches it.
-            satin.fill(
-                Path(CGRect(x: w * 0.22, y: 0, width: w * 0.36, height: h)),
-                with: .color(.white.opacity(0.13)))
-            // The weave, faint.
-            var weave = Path()
-            var y: CGFloat = 1
-            while y < h {
-                weave.move(to: CGPoint(x: 0, y: y))
-                weave.addLine(to: CGPoint(x: w, y: y))
-                y += 2
-            }
-            satin.stroke(weave, with: .color(.black.opacity(0.05)), lineWidth: 0.5)
-            // The glint, running up: quick from the tail, slowing as it
-            // reaches the slot, and fading as it goes.
-            if let progress {
-                let eased = 1 - pow(1 - progress, 2)
-                let band: CGFloat = 26
-                let top = (h + band) * (1 - eased) - band
-                satin.fill(
-                    Path(CGRect(x: 0, y: top, width: w, height: band)),
-                    with: .color(.white.opacity(0.22 * (1 - progress * 0.6))))
-            }
-        }
+        LogoRibbon()
+            .fill(ribbonColour)
+            .accessibilityHidden(true)
     }
 }
 

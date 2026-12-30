@@ -34,7 +34,7 @@ struct RoundTour: View {
                     .padding(.top, share * outer.size.height + 8)
             }
         }
-        .preferredColorScheme(.dark)
+        .clock(overLight: true)
         .overlay(alignment: .topTrailing) {
             if step != .hello, step != .end {
                 RoundControl(symbol: "xmark", label: Copy.roundSkip, tone: .cloth, action: onDone)

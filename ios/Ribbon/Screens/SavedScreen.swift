@@ -25,35 +25,40 @@ struct SavedScreen: View {
     var body: some View {
         let all = kept
         let marks = all.filter { if case .highlight = $0.what { true } else { false } }
+        let nothing = all.isEmpty && Exchanges.words(in: model.exchanges(in: room)).isEmpty
         GeometryReader { outer in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if let featured = marks.isEmpty ? nil : marks[turned % marks.count],
-                       case .highlight(let mark) = featured.what {
-                        Featured(
-                            mark: mark, reading: featured.reading, room: room,
-                            safeTop: outer.safeAreaInsets.top,
-                            more: marks.count > 1,
-                            onAnother: { withAnimation(RibbonMotion.settle) { turned += 1 } },
-                            onOpen: { onOpen(featured.reading, .verse(mark.range.start)) })
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { clothHeight = $0 }
+                    if nothing {
+                        nothingYet(safeTop: outer.safeAreaInsets.top)
                     } else {
-                        Text(Copy.saved)
-                            .font(RibbonType.displayMedium(40))
-                            .foregroundStyle(Palette.text)
-                            .accessibilityAddTraits(.isHeader)
-                            .padding(.horizontal, PageInk.margin)
-                            .padding(.top, outer.safeAreaInsets.top + 24)
-                            .readableColumn()
+                        if let featured = marks.isEmpty ? nil : marks[turned % marks.count],
+                           case .highlight(let mark) = featured.what {
+                            Featured(
+                                mark: mark, reading: featured.reading, room: room,
+                                safeTop: outer.safeAreaInsets.top,
+                                more: marks.count > 1,
+                                onAnother: { withAnimation(RibbonMotion.settle) { turned += 1 } },
+                                onOpen: { onOpen(featured.reading, .verse(mark.range.start)) })
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { clothHeight = $0 }
+                        } else {
+                            Text(Copy.saved)
+                                .font(RibbonType.displayMedium(40))
+                                .foregroundStyle(Palette.text)
+                                .accessibilityAddTraits(.isHeader)
+                                .padding(.horizontal, PageInk.margin)
+                                .padding(.top, outer.safeAreaInsets.top + 24)
+                                .readableColumn()
+                        }
+                        list(all)
                     }
-                    if all.isEmpty, Exchanges.words(in: model.exchanges(in: room)).isEmpty { empty } else { list(all) }
                 }
                 .padding(.bottom, 40)
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.immediately)
             .modifier(ClothUnderClock(
-                clothHeight: marks.isEmpty ? 0 : clothHeight, onLight: onLight))
+                clothHeight: marks.isEmpty && !nothing ? 0 : clothHeight, onLight: onLight))
             .ignoresSafeArea(edges: .top)
         }
 #if DEBUG
@@ -64,29 +69,56 @@ struct SavedScreen: View {
 #endif
     }
 
-    private var empty: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Three marks on a line of nothing: what will be here.
-            HStack(spacing: 6) {
-                ForEach([Ink.rose, .ochre, .jade], id: \.self) { ink in
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(ink.color.opacity(0.7))
-                        .frame(width: ink == .ochre ? 96 : 56, height: 14)
+    /// Before there is anything: what will be here, and the three ways it
+    /// comes to be.
+    private func nothingYet(safeTop: CGFloat) -> some View {
+        let reading = model.openReading(in: room)
+        let ink = model.me.map { model.ribbonInk(of: $0.id, in: room) } ?? .indigo
+        return VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Copy.saved)
+                    .font(RibbonType.uiMedium(18))
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, safeTop + 16)
+                FirstLine(ink: ink)
+                    .padding(.top, 28)
+                Text(Copy.firstLineBody)
+                    .font(RibbonType.ui(18))
+                    .foregroundStyle(BookCloth.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 10)
+                if let reading {
+                    Bookplate(title: Copy.openAt(model.myPosition(in: reading).chapterFormatted), tone: .cloth) {
+                        onOpen(reading, nil)
+                    }
+                    .padding(.top, 28)
                 }
             }
-            .padding(.bottom, 16)
-            .accessibilityHidden(true)
-            Text(Copy.nothingSavedTitle)
-                .font(RibbonType.displayMedium(22))
-                .foregroundStyle(Palette.text)
-            Text(Copy.nothingSavedBody)
-                .font(RibbonType.ui(18))
-                .foregroundStyle(PageInk.muted)
-                .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(BookCloth.ink)
+            .padding(.horizontal, PageInk.margin)
+            .padding(.bottom, 12)
+            .readableColumn()
+            .cloth(reading.map { BookCloth.color($0.bookID) } ?? Color(hex: "E8DBB9"))
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { clothHeight = $0 }
+
+            VStack(alignment: .leading, spacing: 0) {
+                PageRow(Copy.howToHighlight, leads: false) {
+                    LogoRibbon().fill(ink.color).frame(width: 15, height: 32).frame(width: 40)
+                }
+                PageRow(Copy.howToHebrew, leads: false) {
+                    Text("א").font(RibbonType.original(26, hebrew: true)).foregroundStyle(Palette.text).frame(width: 40)
+                }
+                PageRow(Copy.howToNote, leads: false) {
+                    Image(systemName: "text.bubble")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(Palette.text)
+                        .frame(width: 40)
+                }
+            }
+            .padding(.horizontal, PageInk.margin)
+            .padding(.top, 12)
+            .readableColumn()
         }
-        .padding(.horizontal, PageInk.margin)
-        .padding(.top, 32)
-        .readableColumn()
     }
 
     // MARK: All of them
@@ -391,5 +423,20 @@ private struct Featured: View {
         .padding(.horizontal, PageInk.margin)
         .readableColumn()
         .cloth(mark.ink.color)
+    }
+}
+
+/// "The first line you highlight will be here.", with its first words
+/// already marked.
+private struct FirstLine: View {
+    var ink: Ink
+
+    var body: some View {
+        var marked = AttributedString(Copy.firstLineMarked)
+        marked.backgroundColor = ink.color
+        return Text(marked + AttributedString(Copy.firstLineRest))
+            .font(RibbonType.displayMedium(28))
+            .lineSpacing(4)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
