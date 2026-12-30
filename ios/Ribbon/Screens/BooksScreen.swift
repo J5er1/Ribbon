@@ -59,6 +59,7 @@ struct BooksScreen: View {
             .readableColumn()
         }
         .scrollIndicators(.hidden)
+        .clearOfTheClock()
 #if DEBUG
         .defaultScrollAnchor(SampleScene.asked == .booksLower ? .bottom : .top)
         .onAppear { if SampleScene.asked == .search { query = "ruth 2" } }
@@ -249,7 +250,7 @@ struct BooksScreen: View {
                 ForEach(Array(hits.enumerated()), id: \.offset) { _, hit in
                     switch hit {
                     case .reference(let address):
-                        Button { go(address) } label: { PageRow(Copy.openAt(address.formatted)) }
+                        Button { go(address) } label: { PageRow(Copy.openAt(trimmed.contains(":") ? address.formatted : address.chapterFormatted)) }
                             .buttonStyle(.pressable)
                     case .book(let id):
                         if let book = Bible.book(id: id) {

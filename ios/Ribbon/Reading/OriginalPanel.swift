@@ -64,10 +64,7 @@ struct OriginalPage: View {
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
             .safeAreaInset(edge: .bottom, spacing: 0) { foot }
-            // Nothing runs under the clock.
-            .safeAreaInset(edge: .top, spacing: 0) {
-                Color.clear.frame(height: 0).background(Palette.ground, ignoresSafeAreaEdges: .top)
-            }
+            .clearOfTheClock()
             .onChange(of: openWord, initial: true) { _, open in
                 guard let open else { return }
                 // Clear of the plate, which has just grown.
