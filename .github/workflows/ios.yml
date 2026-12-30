@@ -21,19 +21,14 @@ jobs:
   build:
     # GitHub sometimes has no Apple silicon Mac to lend for hours, and drops a
     # job that waits a quarter of an hour. Its Intel Macs are a separate queue,
-    # so they compile the app too (for arm64, the same as the other), and a
-    # change gets an answer from whichever comes first. The pictures need
-    # Apple silicon.
+    # so both are asked, and a change gets its answer and its pictures from
+    # whichever comes first.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-26
-            pictures: true
-          - runner: macos-26-intel
-            pictures: false
+        runner: [macos-26, macos-26-intel]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -63,7 +58,7 @@ jobs:
             -scheme Ribbon \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build \
-            ONLY_ACTIVE_ARCH=YES ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES ARCHS=$(uname -m) \
             -skipMacroValidation \
             -skipPackagePluginValidation \
             CODE_SIGNING_ALLOWED=NO \
@@ -80,8 +75,8 @@ jobs:
           retention-days: 7
 
       - name: Photograph every screen
-        if: matrix.pictures && github.event_name == 'pull_request'
-        timeout-minutes: 25
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 50
         run: |
           set -e
           mkdir -p screens
@@ -97,16 +92,32 @@ jobs:
           for scene in $(sed -n '/enum SampleScene/,/static var/p' ios/Ribbon/App/SampleRoom.swift | grep '^ *case' | sed 's/case//; s/,//g'); do
             SIMCTL_CHILD_RIBBON_SCENE=$scene xcrun simctl launch --terminate-running-process "$device" bible.ribbon.app > /dev/null || echo "::warning::$scene did not launch"
             # The reading page lands, then does what its scene asks.
-            case $scene in selecting|hebrew|hebrewWord|openNote|listening|laid) sleep 9;; *) sleep 4;; esac
+            case $scene in selecting|hebrew|hebrewWord|openNote|listening|laid) wait=9;; *) wait=4;; esac
+            # An Intel Mac draws the simulator without a graphics card.
+            [ "$(uname -m)" = x86_64 ] && wait=$((wait * 2))
+            sleep $wait
             xcrun simctl io "$device" screenshot --type=jpeg "screens/$scene.jpg" > /dev/null 2>&1
           done
           ls ~/Library/Logs/DiagnosticReports/Ribbon* 2>/dev/null && cp ~/Library/Logs/DiagnosticReports/Ribbon* screens/ || true
 
       - name: Keep the pictures
-        if: always() && matrix.pictures && github.event_name == 'pull_request'
+        if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: screens
+          name: screens-${{ matrix.runner }}
           path: screens
           if-no-files-found: ignore
           retention-days: 7
+
+      # The same pictures, small, in the log itself: a reviewer that can read
+      # the log but not the artifact store can still see every screen.
+      - name: Put small copies in the log
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          for one in screens/*.jpg; do
+            [ -f "$one" ] || continue
+            sips -Z 1100 -s format jpeg -s formatOptions 60 "$one" --out small.jpg > /dev/null
+            echo "PICTURE $(basename "$one")"
+            base64 -i small.jpg | fold -w 4000
+            echo "PICTURE END"
+          done
