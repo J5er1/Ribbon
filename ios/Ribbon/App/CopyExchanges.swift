@@ -58,7 +58,6 @@ extension Copy {
     static func readingWithThem(_ names: [String]) -> String { "Reading with \(listOf(names))" }
     static let youllBeReminded = "Your phone will remind you when it's time."
     static let changeYourMind = "You said not tonight. Tap to change your mind"
-    static let takeItBack = "Take it back"
     static let iCantMakeIt = "I can't make it"
     static func eveningReminder(_ names: [String]) -> String {
         names.isEmpty ? "It's time to read" : "It's time to read with \(listOf(names))"

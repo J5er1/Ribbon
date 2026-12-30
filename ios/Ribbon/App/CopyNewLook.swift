@@ -139,11 +139,9 @@ extension Copy {
 
     // MARK: Settings
 
-    static let thePage = "The page"
     static let yourRibbon = "Your ribbon"
     static let whatYoureTold = "What you're told"
     static let whatYoureToldDetail = "Notes, answers, reading"
-    static let quietHours = "Quiet hours"
     static let quietHoursOff = "Off"
     static func quietFrom(_ from: String, _ to: String) -> String { "\(from) to \(to)" }
     static let howToUse = "How to use Ribbon"
@@ -151,7 +149,6 @@ extension Copy {
     static let yourRibbonLede = "It keeps your place, and it's how others know you."
     static let versionOf = "Version"
     static func pageDetail(_ face: String, _ version: String) -> String { "\(face), \(version)" }
-    static let whatsNewRow = "What's new"
     static let yourColourIn = "Your colour"
     static func takenBy(_ name: String) -> String { "\(name) has this one" }
 
