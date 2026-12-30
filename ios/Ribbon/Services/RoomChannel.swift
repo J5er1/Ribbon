@@ -332,6 +332,16 @@ final class RoomChannel: PresenceService {
         broadcast("listening", payload: payload)
     }
 
+    func sendTurns(_ turns: ReadingTurns?) async {
+        guard announcement != nil, let person else { return }
+        var payload: [String: Any] = ["personID": person.id.uuidString.lowercased()]
+        if let turns, let data = try? JSONEncoder().encode(turns),
+           let body = try? JSONSerialization.jsonObject(with: data) {
+            payload["turns"] = body
+        }
+        broadcast("turns", payload: payload)
+    }
+
     func announceChange() async {
         guard let roomID else { return }
         guard phase == .joined else {
@@ -783,6 +793,20 @@ final class RoomChannel: PresenceService {
                 place = VerseAddress(bookID: book, chapter: chapter, verse: verse)
             }
             continuation.yield(.listening(personID: from, at: place))
+        case "turns":
+            guard let from = (body["personID"] as? String).flatMap({ UUID(uuidString: $0) }), from != person?.id
+            else { return }
+            guard let raw = body["turns"] else {
+                continuation.yield(.turns(personID: from, turns: nil))
+                return
+            }
+            // Dropped whole unless it hangs together: a page is dimmed, and
+            // moved, on the word of it.
+            guard JSONSerialization.isValidJSONObject(raw),
+                  let data = try? JSONSerialization.data(withJSONObject: raw),
+                  let turns = try? JSONDecoder().decode(ReadingTurns.self, from: data), turns.isSound
+            else { return }
+            continuation.yield(.turns(personID: from, turns: turns))
         case "reading":
             // Taken apart defensively: anything missing or malformed is
             // dropped whole rather than guessed at.

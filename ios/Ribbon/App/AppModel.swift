@@ -202,6 +202,8 @@ final class AppModel {
                     self.roomChangedRemotely(roomID)
                 case .listening(let personID, let place):
                     self.listeningHeard[personID] = place.map { (at: $0, said: Date()) }
+                case .turns(let personID, let turns):
+                    self.turnsHeard[personID] = turns.map { (turns: $0, said: Date()) }
                 case .reading(let personID, let source, let book, let report, let translation, let word, let wordsSource):
                     self.heardReading(
                         personID, source: source, book: book, report: report,
@@ -275,8 +277,47 @@ final class AppModel {
         Task { await presence.sendListening(at: verse) }
     }
 
+    /// The chapters being read in turns on other phones, as each last said
+    /// (A80). A phone in one says it again every twenty seconds.
+    private(set) var turnsHeard: [UUID: (turns: ReadingTurns, said: Date)] = [:]
+
+    private func freshTurns() -> [UUID: ReadingTurns] {
+        turnsHeard.filter { Date().timeIntervalSince($0.value.said) < 60 }.mapValues { $0.turns }
+    }
+
+    /// Whoever has this same reading open on a phone of their own.
+    func inTurns(_ id: UUID) -> Set<UUID> {
+        Set(freshTurns().filter { $0.value.id == id }.keys)
+    }
+
+    /// A reading in turns that somebody has you down for.
+    func turnsOffered(in bookID: String) -> (person: UUID, turns: ReadingTurns)? {
+        guard let me = me?.id else { return nil }
+        return freshTurns()
+            .filter { $0.value.bookID == bookID && $0.value.people.contains(me) }
+            .max { $0.value.step < $1.value.step }
+            .map { (person: $0.key, turns: $0.value) }
+    }
+
+    /// What yours should give way to: the same reading further on, or, while
+    /// nobody has joined yours, the one somebody else started just as you did.
+    func turns(after mine: ReadingTurns) -> ReadingTurns? {
+        let alone = inTurns(mine.id).isEmpty
+        return freshTurns().values
+            .filter { mine.yields(to: $0) && $0.bookID == mine.bookID }
+            .filter { $0.id == mine.id || (alone && Set($0.people) == Set(mine.people)) }
+            .max { $0.step < $1.step }
+    }
+
+    /// Yours has changed, or you have left it. Reading quietly says nothing.
+    func sayTurns(_ turns: ReadingTurns?) {
+        guard !readingQuietly else { return }
+        Task { await presence.sendTurns(turns) }
+    }
+
     private func heardPresence(_ people: [PresentPerson]) {
         listeningHeard = listeningHeard.filter { heard in people.contains { $0.id == heard.key } }
+        turnsHeard = turnsHeard.filter { heard in people.contains { $0.id == heard.key } }
         let here = Set(people.map(\.id))
         readingHeard = readingHeard.filter { here.contains($0.key) }
         let now = Date()

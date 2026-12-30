@@ -137,6 +137,7 @@ struct SavedScreen: View {
         return VStack(alignment: .leading, spacing: 0) {
             SearchField(text: $query, prompt: Copy.searchSaved)
                 .padding(.top, 20)
+            ScrollViewReader { tabs in
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     tab(Copy.all, .all)
@@ -148,6 +149,10 @@ struct SavedScreen: View {
                     }
                 }
                 .padding(.horizontal, PageInk.margin)
+            }
+            .onChange(of: kind, initial: true) { _, kind in
+                withAnimation(RibbonMotion.handled(still: reduceMotion)) { tabs.scrollTo(kind, anchor: .center) }
+            }
             }
             .scrollIndicators(.hidden)
             .padding(.horizontal, -PageInk.margin)
@@ -213,6 +218,7 @@ struct SavedScreen: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.pressable)
+        .id(one)
         .accessibilityAddTraits(on ? [.isSelected] : [])
     }
 

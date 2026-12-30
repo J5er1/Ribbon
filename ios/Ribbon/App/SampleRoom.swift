@@ -11,6 +11,7 @@ enum SampleScene: String {
     case home, homeQuiet, homeEmpty, books, booksLower, search, book, saved, savedEmpty, together, togetherAlone, group
     case readingWith, fire, settings, ribbon, reading
     case selecting, hebrew, hebrewWord, openNote, listening, laid
+    case turns, turnsTheirs, turnsSheet, turnsGroup
     case markSheet, noteSheet, catchNote, catchMark, catchWord, catchPrayer
     case tonightAsk, tonightInvited, pray, giveWord, words, talk, keepsake
     case welcome, name, who, them, begin, send, practice, passage
@@ -34,7 +35,7 @@ extension AppModel {
         let tuesday = Room(name: "Tuesday group", createdAt: ago(20))
         let onboarding: Set<SampleScene> = [.welcome, .name]
         if !onboarding.contains(scene) { state.me = me }
-        state.rooms = scene == .group ? [tuesday, room] : [room, tuesday]
+        state.rooms = [.group, .turnsGroup].contains(scene) ? [tuesday, room] : [room, tuesday]
         state.currentRoomID = state.rooms[0].id
         for person in [maya] + more { state.people[person.id] = person }
         let alone: Set<SampleScene> = [.togetherAlone, .homeEmpty, .savedEmpty, .send, .practice, .who, .them, .begin]
@@ -183,7 +184,7 @@ struct SampleStage: View {
                 NavigationStack {
                     EmberRecordScreen(reading: model.shelf(of: room)[0], onOpenVerse: { _ in }, onReadAgain: { _ in })
                 }
-            case .reading, .selecting, .hebrew, .hebrewWord, .openNote, .listening, .laid:
+            case .reading, .selecting, .hebrew, .hebrewWord, .openNote, .listening, .laid, .turns, .turnsTheirs:
                 RootView().onAppear { model.pendingBook = model.openReading(in: room) }
             case .welcome: OnboardingFlow(sample: .welcome) {}
             case .name: OnboardingFlow(sample: .ribbon) {}
@@ -203,6 +204,13 @@ struct SampleStage: View {
             case .invite: over(room) { InviteSheet(room: room) }
             case .newRoom: over(room) { NewRoomSheet { _ in } }
             case .inkPicker: over(room) { InkPickerSheet(room: room) }
+            case .turnsSheet, .turnsGroup:
+                over(room) {
+                    let book = scene == .turnsSheet ? "RUT" : "PHP"
+                    TurnsSheet(
+                        room: room, bookID: book,
+                        chapter: model.scripture.book(book, translation: .bsb)!.chapter(2)!) { _ in }
+                }
             case .chapters:
                 over(room) { ChaptersSheet(reading: model.openReading(in: room)!, currentChapter: 2) { _ in } }
             case .whereEveryone:

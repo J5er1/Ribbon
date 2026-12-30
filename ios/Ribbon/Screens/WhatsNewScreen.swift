@@ -288,6 +288,7 @@ private struct WhatsNewItemView: View {
         case .catchUp: NewLookVignette(item: .catchUp, startsAfter: startsAfter)
         case .readTonight: NewLookVignette(item: .readTonight, startsAfter: startsAfter)
         case .listenTogether: NewLookVignette(item: .listenTogether, startsAfter: startsAfter)
+        case .takeTurns: NewLookVignette(item: .takeTurns, startsAfter: startsAfter)
         case .givenWord: NewLookVignette(item: .givenWord, startsAfter: startsAfter)
         case .laidRibbon: NewLookVignette(item: .laidRibbon, startsAfter: startsAfter)
         case .keepsake: NewLookVignette(item: .keepsake, startsAfter: startsAfter)
@@ -327,6 +328,7 @@ private struct WhatsNewItemView: View {
         case .catchUp: return Copy.whatsNewCatchUpTitle
         case .readTonight: return Copy.whatsNewReadTonightTitle
         case .listenTogether: return Copy.whatsNewListenTogetherTitle
+        case .takeTurns: return Copy.whatsNewTakeTurnsTitle
         case .givenWord: return Copy.whatsNewGivenWordTitle
         case .laidRibbon: return Copy.whatsNewLaidRibbonTitle
         case .keepsake: return Copy.whatsNewKeepsakeTitle
@@ -366,6 +368,7 @@ private struct WhatsNewItemView: View {
         case .catchUp: return Copy.whatsNewCatchUpBody
         case .readTonight: return Copy.whatsNewReadTonightBody
         case .listenTogether: return Copy.whatsNewListenTogetherBody
+        case .takeTurns: return Copy.whatsNewTakeTurnsBody
         case .givenWord: return Copy.whatsNewGivenWordBody
         case .laidRibbon: return Copy.whatsNewLaidRibbonBody
         case .keepsake: return Copy.whatsNewKeepsakeBody

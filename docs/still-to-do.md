@@ -740,6 +740,10 @@ Seen on a real phone, in a room of two:
 - Listen: the page keeps up with the voice; the other phone is offered it,
   and stays in the same verse in another version. A call, headphones pulled
   out, the phone locked.
+- Take turns, each on a phone: start on one, join on the other, pass back
+  and forth, finish and go on to the next chapter. Both pages move together,
+  in two versions too. Leave on one phone: the other can still pass.
+- Take turns on one phone. Does a long turn keep the screen awake?
 - Hear a word in Hebrew and in Greek.
 - Lay the ribbon, close the book, open it again: still there.
 - Save a finished book's picture to Photos.

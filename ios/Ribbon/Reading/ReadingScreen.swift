@@ -132,6 +132,11 @@ struct ReadingScreen: View {
     @State private var marked: Marked?
     /// The book read aloud (A77).
     @State private var listener = Listener()
+    /// The chapter being read aloud in turns (A80).
+    @State private var turns: ReadingTurns?
+    @State private var sharingOut: ScriptureChapter?
+    /// Twenty seconds more: who is still in it is looked at again.
+    @State private var turnsBeat = 0
     /// The book has been put on the shelf, and where the reader goes once
     /// its fire has become an ember (I46). Nil until one of the finishing's
     /// two controls is tapped.
@@ -362,6 +367,9 @@ struct ReadingScreen: View {
     /// Whether following keeps this screen on: only while the person
     /// followed is in the room and not idle (A64).
     private var followKeepsScreenOn: Bool {
+        // Nor while one of you is reading aloud: a turn is longer than a
+        // minute, and nobody touches the page until it is over (A80).
+        if turns?.turn != nil { return true }
         guard let following = model.followingPersonID else { return false }
         return model.presentPeople.contains { $0.id == following && !$0.isIdle }
     }
@@ -726,7 +734,32 @@ struct ReadingScreen: View {
                 listener.stop()
             }
         }
-        .onDisappear { listener.stop() }
+        .onDisappear {
+            listener.stop()
+            if turns != nil { model.sayTurns(nil) }
+        }
+        .sheet(item: $sharingOut) { chapter in
+            TurnsSheet(room: room, bookID: reading.bookID, chapter: chapter) { take($0) }
+        }
+        .onChange(of: turns) { old, new in
+            model.sayTurns(new)
+            guard let new, let turn = new.turn else { return }
+            guard old?.id != new.id || old?.chapter != new.chapter || old?.now != new.now else { return }
+            let verse = VerseAddress(bookID: new.bookID, chapter: new.chapter, verse: turn.first)
+            if new.split == .verse { keepInView(verse) } else { land(at: verse, animated: true, keepingYourPlace: false) }
+        }
+        .onChange(of: turns.flatMap { model.turns(after: $0) }) { _, newer in
+            if let newer { withAnimation(RibbonMotion.arrive) { turns = newer } }
+        }
+        .task(id: turns?.id) {
+            guard turns != nil else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(20))
+                guard !Task.isCancelled, let turns else { return }
+                model.sayTurns(turns)
+                turnsBeat += 1
+            }
+        }
 #if DEBUG
         .task {
             // The states a photograph cannot tap its way to.
@@ -742,6 +775,13 @@ struct ReadingScreen: View {
                     chapter: 2, word: .init(verse: 4, index: 11))
             case .openNote: land(at: verse, animated: false); toggleNote(at: verse)
             case .listening: listen(at: verse)
+            case .turns, .turnsTheirs:
+                if let me = model.me?.id, let chapter = turnsChapter(2),
+                   let other = model.members(of: room).map(\.personID).first(where: { $0 != me }) {
+                    take(ReadingTurns(
+                        of: chapter, in: reading.bookID, by: scene == .turns ? .passage : .part,
+                        people: [me, other], from: scene == .turns ? 0 : 1))
+                }
             case .laid: land(at: verse, animated: false); model.layTheRibbon(in: reading, at: verse)
             default: break
             }
@@ -842,6 +882,7 @@ struct ReadingScreen: View {
                     marks: marks(chapter: n),
                     justMarked: justMarked,
                     heldVerse: heldVerse?.chapter == n ? heldVerse?.verse : nil,
+                    lit: lit(in: n),
                     openNote: openNote(in: n),
                     isFirstChapter: n == 1,
                     showMarginHint: !model.state.hasSeenMarginHint && n == 1,
@@ -1066,7 +1107,57 @@ struct ReadingScreen: View {
         listener.tell = { [model] in model.sayListening(at: $0) }
         endFollow()
         clearSelection()
+        turns = nil
         listener.start(at: place ?? latestAddress ?? model.myPosition(in: reading), with: person)
+    }
+
+    // MARK: Taking turns (A80)
+
+    /// A chapter to share out: this page's own, or the Berean's while a
+    /// licensed one is still coming.
+    private func turnsChapter(_ n: Int) -> ScriptureChapter? {
+        chapterContent(n) ?? model.scripture.book(reading.bookID, translation: .bsb)?.chapter(n)
+    }
+
+    /// Start one, or join one.
+    private func take(_ made: ReadingTurns?) {
+        listener.stop()
+        endFollow()
+        clearSelection()
+        withAnimation(RibbonMotion.arrive) { turns = made }
+    }
+
+    /// Whether whoever is reading has it on a phone of their own. Asked
+    /// again at every beat, since a phone that has gone says nothing.
+    private func isHere(_ reader: UUID?, in turns: ReadingTurns) -> Bool {
+        guard turnsBeat >= 0, let reader else { return false }
+        return model.inTurns(turns.id).contains(reader)
+    }
+
+    private func passTheTurn() {
+        // A chapter each: the next person's chapter, not a stop between.
+        if let turns, turns.isLast, turns.split == .chapter, turnsChapter(turns.chapter + 1) != nil {
+            nextChapterInTurns()
+        } else {
+            withAnimation(RibbonMotion.arrive) { turns?.pass() }
+        }
+    }
+
+    private func nextChapterInTurns() {
+        guard let turns, let chapter = turnsChapter(turns.chapter + 1) else { return }
+        withAnimation(RibbonMotion.arrive) { self.turns?.goOn(to: chapter) }
+    }
+
+    /// The verses being read aloud in a chapter, by a voice or by one of
+    /// you. Everything else steps back. Nil when nothing is being read;
+    /// verse 0, which no chapter has, when it is being read elsewhere.
+    private func lit(in n: Int) -> ClosedRange<Int>? {
+        if let turns {
+            guard let turn = turns.turn else { return nil }
+            return turns.chapter == n ? turn.verses : 0...0
+        }
+        guard let place = listener.place else { return nil }
+        return place.chapter == n ? place.verse...place.verse : 0...0
     }
 
     /// The page turns itself only when the verse has left the part of it
@@ -1218,6 +1309,7 @@ struct ReadingScreen: View {
                     Haptics.shared.ribbonFarEnough()
                     clearSelection()
                 })
+            .background { intoTheDark }
         case .write(let address):
             WriteComposer(
                 verse: address,
@@ -1272,21 +1364,27 @@ struct ReadingScreen: View {
                         withAnimation(RibbonMotion.arrive) { followBackOffer = nil }
                     }
                 }
-                if listener.place != nil {
+                if let turns {
+                    TurnsBar(
+                        room: room, turns: turns,
+                        readerIsHere: isHere(turns.reader, in: turns),
+                        next: turnsChapter(turns.chapter + 1).flatMap { book?.chapterHeading($0.n) },
+                        onPass: passTheTurn,
+                        onNext: nextChapterInTurns,
+                        onStop: { withAnimation(RibbonMotion.arrive) { self.turns = nil } })
+                        .transition(.opacity)
+                } else if listener.place != nil {
                     ListeningBar(listener: listener, alongside: listeningAlongside)
                         .transition(.opacity)
                 } else {
-                    if let one = model.listening(to: reading.bookID), one.person != model.me?.id {
-                        Button { listen(with: one.person, at: one.at) } label: {
-                            Label(Copy.listenAlong(model.otherName(one.person) ?? Copy.someone), systemImage: "headphones")
-                                .font(RibbonType.uiMedium(17))
-                                .foregroundStyle(BookCloth.ink)
-                                .padding(.horizontal, 18)
-                                .frame(minHeight: 48)
-                                .background(Palette.text, in: RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous))
+                    if let one = model.turnsOffered(in: reading.bookID) {
+                        offer(Copy.takeTurnsWith(model.otherName(one.person) ?? Copy.someone), "person.wave.2") {
+                            take(one.turns)
                         }
-                        .buttonStyle(.pressable)
-                        .transition(.opacity)
+                    } else if let one = model.listening(to: reading.bookID), one.person != model.me?.id {
+                        offer(Copy.listenAlong(model.otherName(one.person) ?? Copy.someone), "headphones") {
+                            listen(with: one.person, at: one.at)
+                        }
                     }
                     footBar
                 }
@@ -1294,17 +1392,7 @@ struct ReadingScreen: View {
             .padding(.bottom, 6)
             .frame(maxWidth: .infinity)
             .background {
-                // The words go into the dark before they reach the bar.
-                LinearGradient(
-                    stops: [
-                        .init(color: Palette.ground.opacity(0), location: 0),
-                        .init(color: Palette.ground.opacity(0.92), location: 0.5),
-                        .init(color: Palette.ground, location: 1),
-                    ],
-                    startPoint: .top, endPoint: .bottom)
-                    .padding(.top, -36)
-                    .ignoresSafeArea(edges: .bottom)
-                    .allowsHitTesting(false)
+                intoTheDark
             }
             .animation(RibbonMotion.arrive, value: model.followingPersonID == nil)
         }
@@ -1315,6 +1403,56 @@ struct ReadingScreen: View {
     private var listeningAlongside: [String] {
         if let with = listener.with { return [model.otherName(with) ?? Copy.someone] }
         return []
+    }
+
+    /// The words go into the dark before they reach whatever is at the foot,
+    /// and none of them come out under it.
+    private var intoTheDark: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [Palette.ground.opacity(0), Palette.ground], startPoint: .top, endPoint: .bottom)
+                .frame(height: 60)
+            Palette.ground
+        }
+        .padding(.top, -36)
+        .ignoresSafeArea(edges: .bottom)
+        .allowsHitTesting(false)
+    }
+
+    /// Something somebody else has begun that you could be in.
+    private func offer(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(RibbonType.uiMedium(17))
+                .foregroundStyle(BookCloth.ink)
+                .padding(.horizontal, 18)
+                .frame(minHeight: 48)
+                .background(Palette.text, in: RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous))
+        }
+        .buttonStyle(.pressable)
+        .transition(.opacity)
+    }
+
+    /// The book aloud: read to you, or by you in turns when there is anybody
+    /// to take turns with.
+    @ViewBuilder
+    private var readAloud: some View {
+        let mark = Image(systemName: "speaker.wave.2")
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(Palette.text)
+            .frame(width: 52, height: 52)
+            .contentShape(Rectangle())
+        if model.members(of: room).count > 1, let chapter = turnsChapter(currentChapter) {
+            Menu {
+                Button { listen() } label: { Label(Copy.listenToIt, systemImage: "headphones") }
+                Button { sharingOut = chapter } label: { Label(Copy.takeTurns, systemImage: "person.wave.2") }
+            } label: { mark }
+            .accessibilityLabel(Copy.readAloud)
+        } else {
+            Button { listen() } label: { mark }
+                .buttonStyle(.pressable)
+                .accessibilityLabel(Copy.listen)
+        }
     }
 
     /// The foot of the page (I48): the way out, where you are and the way to
@@ -1367,15 +1505,7 @@ struct ReadingScreen: View {
             .buttonStyle(.pressable)
             .accessibilityLabel(Copy.chapters)
 
-            Button { listen() } label: {
-                Image(systemName: "headphones")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Palette.text)
-                    .frame(width: 52, height: 52)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.pressable)
-            .accessibilityLabel(Copy.listen)
+            readAloud
         }
         .padding(.horizontal, 6)
         .background(PageInk.field, in: RoundedRectangle(cornerRadius: RibbonShape.group, style: .continuous))

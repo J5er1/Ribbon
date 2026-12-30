@@ -210,6 +210,15 @@ final class InkLayoutManager: NSLayoutManager {
     /// travels.
     var held: [NSRange] = []
 
+    /// The glyphs being read aloud, and what was lit before them (A80). Nil
+    /// lights the whole page; empty lights none of it. The light moves from
+    /// one to the other where the words are, drawn and never typeset.
+    var lit: NSRange?
+    var litBefore: NSRange?
+    var litAt: CFTimeInterval?
+    /// How much of the ink is left on words that are not being read.
+    static let dimmed: CGFloat = 0.36
+
     /// How far a held verse is raised.
     static let lift: CGFloat = 2
 
@@ -307,20 +316,59 @@ final class InkLayoutManager: NSLayoutManager {
     override func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
         let remaining = carveRemaining(at: CACurrentMediaTime())
         forEachStretch(of: glyphsToShow, remaining: remaining) { range, dy in
-            forEachHeld(of: range) { piece, raised in
-                guard raised, let context = UIGraphicsGetCurrentContext() else {
-                    super.drawGlyphs(forGlyphRange: piece, at: CGPoint(x: origin.x, y: origin.y + dy))
-                    return
+            forEachHeld(of: range) { held, raised in
+                forEachLight(of: held) { piece, light in
+                    guard raised || light < 1, let context = UIGraphicsGetCurrentContext() else {
+                        super.drawGlyphs(forGlyphRange: piece, at: CGPoint(x: origin.x, y: origin.y + dy))
+                        return
+                    }
+                    context.saveGState()
+                    context.setAlpha(light)
+                    // The lift the long-press used to set into the text,
+                    // drawn here instead: the same shadow, the same 2 pt.
+                    if raised {
+                        context.setShadow(
+                            offset: CGSize(width: 0, height: 3), blur: 8,
+                            color: UIColor.black.withAlphaComponent(0.7).cgColor)
+                    }
+                    super.drawGlyphs(
+                        forGlyphRange: piece,
+                        at: CGPoint(x: origin.x, y: origin.y + dy - (raised ? Self.lift : 0)))
+                    context.restoreGState()
                 }
-                // The lift the long-press used to set into the text, drawn
-                // here instead: the same shadow, the same 2 pt.
-                context.saveGState()
-                context.setShadow(
-                    offset: CGSize(width: 0, height: 3), blur: 8,
-                    color: UIColor.black.withAlphaComponent(0.7).cgColor)
-                super.drawGlyphs(forGlyphRange: piece, at: CGPoint(x: origin.x, y: origin.y + dy - Self.lift))
-                context.restoreGState()
             }
+        }
+    }
+
+    /// How far the light has moved, 0 to 1.
+    private var litProgress: CGFloat {
+        guard let litAt else { return 1 }
+        let raw = max(0, min(1, (CACurrentMediaTime() - litAt) / RibbonMotion.settleDuration))
+        return 1 - pow(1 - raw, 2)
+    }
+
+    /// A range of glyphs, cut where the light changes, each with its share.
+    private func forEachLight(of glyphs: NSRange, _ body: (NSRange, CGFloat) -> Void) {
+        guard lit != nil || litBefore != nil else {
+            body(glyphs, 1)
+            return
+        }
+        let progress = litProgress
+        var cuts: Set<Int> = [glyphs.location, NSMaxRange(glyphs)]
+        for range in [lit, litBefore].compactMap({ $0 }) {
+            for edge in [range.location, NSMaxRange(range)]
+            where edge > glyphs.location && edge < NSMaxRange(glyphs) {
+                cuts.insert(edge)
+            }
+        }
+        func light(_ range: NSRange?, _ glyph: Int) -> CGFloat {
+            guard let range else { return 1 }
+            return NSLocationInRange(glyph, range) ? 1 : Self.dimmed
+        }
+        let sorted = cuts.sorted()
+        for (from, to) in zip(sorted, sorted.dropFirst()) where to > from {
+            let was = light(litBefore, from), now = light(lit, from)
+            body(NSRange(location: from, length: to - from), was + (now - was) * progress)
         }
     }
 
@@ -414,6 +462,7 @@ final class InkLayoutManager: NSLayoutManager {
     var isAnimating: Bool {
         let now = CACurrentMediaTime()
         if carveMove != nil, carveRemaining(at: now) > 0 { return true }
+        if let litAt, now - litAt < RibbonMotion.settleDuration { return true }
         return washes.contains { wash in
             if let left = wash.leftAt { return now - left < RibbonMotion.arriveDuration }
             return arrival(of: wash, at: now).drawn < 1 || wash.arrivedAt.map { now - $0 < RibbonMotion.settleDuration } == true
@@ -670,6 +719,9 @@ struct ChapterTextView: UIViewRepresentable {
     /// (S05): drawn raised, with a soft shadow, because the selection that
     /// chose it has let go of the page (A62).
     let heldVerse: Int?
+    /// The verses being read aloud (A80): these stay as they are and the
+    /// rest of the page steps back. Nil when nothing is.
+    let lit: ClosedRange<Int>?
     /// An open note's carve-out: verse and the height to open beneath it.
     let openNote: (verse: Int, height: CGFloat)?
     let isFirstChapter: Bool
@@ -779,6 +831,7 @@ struct ChapterTextView: UIViewRepresentable {
             ink.reduceMotion = UIAccessibility.isReduceMotionEnabled
             context.coordinator.updateWashes(on: ink, view: view)
             context.coordinator.updateHeld(on: ink, verse: heldVerse, rebuilt: rebuilt)
+            context.coordinator.updateLit(on: ink, verses: lit, rebuilt: rebuilt)
         }
         // The open note carves space beneath its verse's last line.
         var exclusions: [UIBezierPath] = []
@@ -1031,6 +1084,8 @@ struct ChapterTextView: UIViewRepresentable {
                 // What was lifting off has gone, and the carve's lines are
                 // home.
                 ink.carveMove = nil
+                ink.litAt = nil
+                ink.litBefore = ink.lit
                 settled = settled.filter { $0.value.leftAt == nil }
                 for key in settled.keys { settled[key]?.arrivedAt = nil; settled[key]?.beneath = nil }
                 ink.washes = settled.values.sorted { ($0.ranges.first?.location ?? 0) < ($1.ranges.first?.location ?? 0) }
@@ -1081,6 +1136,37 @@ struct ChapterTextView: UIViewRepresentable {
             } ?? []
             guard held != ink.held else { return }
             ink.held = held
+            ink.invalidateDisplay(forGlyphRange: NSRange(location: 0, length: ink.numberOfGlyphs))
+        }
+
+        /// The verses being read aloud (A80), from the first one's number to
+        /// the last one's end.
+        private var litVerses: ClosedRange<Int>?
+        func updateLit(on ink: InkLayoutManager, verses: ClosedRange<Int>?, rebuilt: Bool) {
+            guard rebuilt || verses != litVerses else { return }
+            litVerses = verses
+            let glyphs = verses.map { verses -> NSRange in
+                guard let from = page.numbers[verses.lowerBound]?.location
+                        ?? page.pageRanges(verse: verses.lowerBound, from: nil, to: nil).first?.location,
+                      let last = verses.reversed().lazy
+                        .compactMap({ self.page.pageRanges(verse: $0, from: nil, to: nil).last }).first,
+                      NSMaxRange(last) > from
+                else { return NSRange(location: 0, length: 0) }
+                return ink.glyphRange(
+                    forCharacterRange: NSRange(location: from, length: NSMaxRange(last) - from),
+                    actualCharacterRange: nil)
+            }
+            guard glyphs != ink.lit else { return }
+            ink.litBefore = ink.lit
+            ink.lit = glyphs
+            // A page set anew has no light to move from.
+            if rebuilt || ink.reduceMotion {
+                ink.litBefore = glyphs
+                ink.litAt = nil
+            } else {
+                ink.litAt = CACurrentMediaTime()
+                startAnimating(on: ink)
+            }
             ink.invalidateDisplay(forGlyphRange: NSRange(location: 0, length: ink.numberOfGlyphs))
         }
 
