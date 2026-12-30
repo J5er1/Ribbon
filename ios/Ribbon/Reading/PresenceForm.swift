@@ -181,9 +181,8 @@ struct PresenceForm: View {
                 }
             }
             if let follower, !announcedFollowers.contains(follower.id) {
-                SmallCaps(
-                    Copy.isWithYou(firstName(model.person(follower.id)?.name ?? follower.name)),
-                    size: 11)
+                QuietLine(
+                    Copy.isWithYou(firstName(model.person(follower.id)?.name ?? follower.name)))
                     .padding(.trailing, 18)
                     .task {
                         try? await Task.sleep(for: .seconds(4))
@@ -227,7 +226,7 @@ struct PresenceForm: View {
                     Capsule().fill(Palette.raised)
                         .overlay(Capsule().strokeBorder(Palette.rule, lineWidth: 1))
                         .frame(width: 14, height: 22)
-                    SmallCaps(Copy.onlyYouCanSeeYou, size: 11)
+                    QuietLine(Copy.onlyYouCanSeeYou)
                 }
             }
             Divider().overlay(Palette.rule)
@@ -235,8 +234,8 @@ struct PresenceForm: View {
                 model.readingQuietly.toggle()
                 withAnimation(RibbonMotion.open) { expanded = false }
             } label: {
-                SmallCaps(Copy.readQuietly, size: 12,
-                          color: model.readingQuietly ? Palette.chartreuse : Palette.muted)
+                QuietLine(Copy.readQuietly,
+                          color: model.readingQuietly ? Palette.chartreuse : PageInk.muted)
                     .frame(minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
             }
@@ -275,11 +274,10 @@ struct PresenceForm: View {
                 }
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.person(person.id)?.name ?? person.name)
-                    .font(RibbonType.ui(15))
+                    .font(RibbonType.ui(16))
                     .foregroundStyle(Palette.text)
-                SmallCaps(
-                    person.isIdle ? Copy.hereButStill : (person.position?.chapterFormatted ?? ""),
-                    size: 11)
+                QuietLine(
+                    person.isIdle ? Copy.hereButStill : (person.position?.chapterFormatted ?? ""))
             }
             Spacer(minLength: 0)
         }

@@ -3,8 +3,7 @@ import RibbonCore
 
 // Leaving a note (S05): the toolbar rises from the bottom once something is
 // selected — the ink swatches, write, speak. Highlighting (S06) shares the
-// toolbar, and so does the original (A60): a third verb, and a line above
-// the inks saying the held word in the original, on glass of its own. While
+// toolbar, and so does the original (A60): a third verb. While
 // an end of the selection is part of a verse, "the verse", first on the
 // bar, widens it to the whole verse (A62). Nothing above the bar is bare on
 // the page (A66). Dismissed by tapping anywhere in the text.
@@ -29,134 +28,118 @@ struct LeaveToolbar: View {
     /// "the greek", "the hebrew", "the aramaic" — nil where the verses
     /// have no original words to show.
     var originalVerb: String? = nil
-    /// The held word, or the selection, in the original (§7.5); nil where
-    /// nothing under it links, which says nothing rather than something
-    /// wrong.
-    var originalLine: OriginalLine? = nil
     var onOriginal: () -> Void = {}
     /// "the verse", "the verses" — nil when the selection is whole verses
     /// already (A62).
     var wholeVerseVerb: String? = nil
     var onWholeVerse: () -> Void = {}
+    /// Lay your ribbon at this verse (A77).
+    var onLay: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 6) {
             if roomPaused {
                 // Over the page, like the line: on the bar's glass, never
                 // bare on the verses (A66).
-                SmallCaps(Copy.newNotesNeedTheRoom, size: 12)
+                QuietLine(Copy.newNotesNeedTheRoom)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
-                    .ribbonGlass(in: Capsule())
+                    .background(PageInk.raised, in: Capsule())
             }
-            if let originalLine {
-                // It comes and goes as the handles find words and lose
-                // them: a fade, never a movement.
-                OriginalLineView(line: originalLine, onOpen: onOriginal)
-                    .transition(.opacity)
-            }
-            HStack(spacing: 0) {
-                // "The verse", first and pinned, as on Android: it is about
-                // what is selected, which everything after it acts on. Says
-                // exactly what it does — the selection becomes the whole
-                // verse — and goes once the selection is whole, a fade. It
-                // was a quiet line over the bar, bare on the page; on the
-                // bar it is read like the verbs beside it (A66).
-                if let wholeVerseVerb {
-                    Button(action: onWholeVerse) {
-                        SmallCaps(wholeVerseVerb, size: 13, color: Palette.text)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 0) {
+                    Text(range.formatted)
+                        .font(RibbonType.uiMedium(18))
+                        .foregroundStyle(Palette.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 8)
+                    // Says exactly what it does — the selection becomes the
+                    // whole verse — and goes once it is whole, a fade.
+                    if let wholeVerseVerb {
+                        verb(wholeVerseVerb, action: onWholeVerse).transition(.opacity)
                     }
-                    .buttonStyle(.plain)
-                    .padding(.leading, 16)
-                    .padding(.trailing, 6)
-                    .transition(.opacity)
-                    Rectangle().fill(Palette.rule).frame(width: 1, height: 20)
-                        .transition(.opacity)
+                    if let onLay {
+                        verb(Copy.layRibbonShort, action: onLay)
+                    }
                 }
-                // Two people: every ink, pick per highlight, last-used
-                // pre-selected. Three or more: one swatch — yours (§4.5).
-                // Paused: only highlight shows, greyed and inert — the room
-                // reads everything and writes nothing (S02, §08).
-                //
-                // Only the inks scroll (A26): on a narrow phone twelve
-                // swatches at a finger's width will not fit beside the
-                // verbs, and the verbs are the ones that must never leave
-                // the screen.
-                ScrollView(.horizontal) {
-                    HStack(spacing: 2) {
-                        if let mine = model.inkForNewHighlight(in: room) {
-                            InkSwatch(ink: mine, isSelected: !roomPaused) {
-                                if !roomPaused { onHighlight(mine) }
+                .frame(minHeight: 44)
+                .padding(.leading, 6)
+                // Every ink, always in the same place: two rows of six
+                // (I48). Paused: greyed and inert — the room reads
+                // everything and writes nothing (S02, §08).
+                ForEach([0, 6], id: \.self) { from in
+                    HStack(spacing: 0) {
+                        ForEach(Array(Ink.allCases.dropFirst(from).prefix(6)), id: \.self) { ink in
+                            InkSwatch(ink: ink, isSelected: !roomPaused && ink == model.lastUsedInk) {
+                                if !roomPaused { onHighlight(ink) }
                             }
-                            .opacity(roomPaused ? 0.35 : 1)
-                        } else {
-                            ForEach(Ink.allCases, id: \.self) { ink in
-                                InkSwatch(ink: ink, isSelected: !roomPaused && ink == model.lastUsedInk) {
-                                    if !roomPaused { onHighlight(ink) }
-                                }
-                                .opacity(roomPaused ? 0.35 : 1)
-                            }
+                            .frame(maxWidth: .infinity)
                         }
                     }
-                    .padding(.horizontal, 10)
                 }
-                .scrollIndicators(.hidden)
-                .fixedSize(horizontal: model.inkForNewHighlight(in: room) != nil, vertical: false)
-
-                if !roomPaused || originalVerb != nil {
-                    Rectangle().fill(Palette.rule).frame(width: 1, height: 20)
-                }
-
-                if !roomPaused {
-                    Button(action: onWrite) {
-                        SmallCaps(Copy.write, size: 13, color: Palette.text)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
+                .opacity(roomPaused ? 0.35 : 1)
+                HStack(spacing: 8) {
+                    if !roomPaused {
+                        plate(Copy.noteVerb, "square.and.pencil", action: onWrite)
+                        plate(Copy.speakVerb, "mic", action: onSpeak)
                     }
-                    .buttonStyle(.plain)
-                    .padding(.leading, 6)
-
-                    Button(action: onSpeak) {
-                        SmallCaps(Copy.speak, size: 13, color: Palette.text)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
+                    if let originalVerb {
+                        // Reading, not writing: a paused room keeps this one.
+                        plate(originalVerb, nil, cream: true, action: onOriginal)
                     }
-                    .buttonStyle(.plain)
-                    .padding(.trailing, originalVerb == nil ? 8 : 0)
                 }
-
-                // Reading, not writing: a paused room keeps this one. It
-                // takes its width from the inks, which scroll; the verbs
-                // never leave the screen.
-                if let originalVerb {
-                    Button(action: onOriginal) {
-                        SmallCaps(originalVerb, size: 13, color: Palette.text)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .padding(.horizontal, 6)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.leading, roomPaused ? 6 : 0)
-                    .padding(.trailing, 8)
-                }
+                .padding(.top, 6)
             }
-            .frame(height: 52)
-            .frame(maxWidth: 420)
-            .ribbonGlass(in: Capsule(), interactive: true)
+            .padding(12)
+            .frame(maxWidth: 440)
+            .background(PageInk.raised, in: RoundedRectangle(cornerRadius: RibbonShape.group, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: RibbonShape.group, style: .continuous)
+                    .strokeBorder(Palette.text.opacity(0.12), lineWidth: 1)
+            }
+            // It stands on the page's words, so they go into the dark
+            // before they reach it.
+            .shadow(color: Palette.ground, radius: 18, y: 6)
+            .padding(.horizontal, 12)
         }
-        .animation(RibbonMotion.arrive, value: originalLine)
         .animation(RibbonMotion.arrive, value: wholeVerseVerb)
         // It rises from the foot of the page; under reduce motion it fades
         // in where it will be used (§11).
         .transition(reduceMotion
             ? AnyTransition.opacity
             : AnyTransition.move(edge: .bottom).combined(with: .opacity))
+    }
+}
+
+private extension LeaveToolbar {
+    func verb(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(RibbonType.uiMedium(16))
+                .foregroundStyle(Palette.text)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+    }
+
+    func plate(_ title: String, _ symbol: String?, cream: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let symbol { Image(systemName: symbol).font(.system(size: 16, weight: .medium)) }
+                Text(title).font(RibbonType.uiMedium(17)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(cream ? BookCloth.ink : Palette.text)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(
+                cream ? Palette.text : Palette.text.opacity(0.1),
+                in: RoundedRectangle(cornerRadius: RibbonShape.small, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
     }
 }
 
@@ -167,10 +150,10 @@ struct InkSwatch: View {
 
     var body: some View {
         Button(action: action) {
-            // Drawn at 20 points, taken at 44 (§11).
+            // Drawn at 28 points, taken at 44 (§11).
             Circle()
                 .fill(ink.color)
-                .frame(width: 20, height: 20)
+                .frame(width: 28, height: 28)
                 .overlay {
                     if isSelected {
                         Circle().strokeBorder(Palette.text.opacity(0.7), lineWidth: 1.4)
@@ -207,7 +190,7 @@ struct WriteComposer: View {
 
     private var composerBody: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SmallCaps(verse.formatted, size: 12)
+            QuietLine(verse.formatted)
             TextField("", text: $text, prompt: Text(Copy.whatYouWantToSay).foregroundStyle(Palette.muted), axis: .vertical)
                 .font(RibbonType.ui(16))
                 .foregroundStyle(Palette.text)
@@ -219,7 +202,7 @@ struct WriteComposer: View {
                 // height of its own letters.
                 Button { onCancel() } label: {
                     Text(Copy.takeBack)
-                        .font(RibbonType.ui(15))
+                        .font(RibbonType.ui(16))
                         .foregroundStyle(Palette.muted)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle().inset(by: -8))
@@ -231,7 +214,7 @@ struct WriteComposer: View {
                     guard !trimmed.isEmpty else { return }
                     onSave(trimmed)
                 } label: {
-                    SmallCaps(Copy.leaveIt, size: 13, color: Palette.chartreuse)
+                    QuietLine(Copy.leaveIt, color: Palette.chartreuse)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle().inset(by: -8))
                 }
@@ -271,21 +254,21 @@ struct SpeakControl: View {
             if storageFull {
                 // S25: a count about a device, not about a person.
                 Text(Copy.noRoomOnPhone(5))
-                    .font(RibbonType.ui(15))
+                    .font(RibbonType.ui(16))
                     .foregroundStyle(Palette.text)
                     .multilineTextAlignment(.center)
             } else if deniedRoute {
                 // Refused once: one route to Settings, then never asked
                 // again (S25).
                 Text(Copy.micNeeded)
-                    .font(RibbonType.ui(15))
+                    .font(RibbonType.ui(16))
                     .foregroundStyle(Palette.text)
                 Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
                     }
                 } label: {
-                    SmallCaps(Copy.openSettings, size: 13, color: Palette.chartreuse)
+                    QuietLine(Copy.openSettings, color: Palette.chartreuse)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle().inset(by: -8))
                 }
@@ -303,10 +286,9 @@ struct SpeakControl: View {
                 .frame(maxWidth: .infinity)
                 .animation(.linear(duration: 0.05), value: recorder.livePeaks.count)
 
-                SmallCaps(
+                QuietLine(
                     draggedAway ? Copy.letGoToDiscard : Copy.releaseToLeaveIt,
-                    size: 12,
-                    color: draggedAway ? Palette.muted : Palette.text.opacity(0.7))
+                    color: draggedAway ? PageInk.muted : Palette.text.opacity(0.7))
                     .contentTransition(.opacity)
             }
         }

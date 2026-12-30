@@ -83,6 +83,24 @@ public enum WhatsNewItem: String, Codable, Hashable, Sendable, CaseIterable {
     /// Anyone in a room may ask it a question of their own at a chapter's
     /// end, and cards open for everyone when the last answer is in (A75).
     case askTheRoom
+    /// The whole app, as an open book, on the iPhone (A77, I48).
+    case newLook
+    /// Me too, a reply, and to be talked about later (A77).
+    case saidBack
+    /// What was left while you were away, one at a time (A77).
+    case catchUp
+    /// An evening asked for, and something to pray for (A77).
+    case readTonight
+    /// The book read aloud, on every phone in it (A77).
+    case listenTogether
+    /// A chapter read aloud in turns, split four ways (A80).
+    case takeTurns
+    /// A word of the Hebrew or Greek kept, or given (A77).
+    case givenWord
+    /// Your ribbon, laid at a verse by hand (A77).
+    case laidRibbon
+    /// A finished book's page, and a picture of it (A77).
+    case keepsake
 }
 
 /// A release worth telling someone about. The id is a name, not a version
@@ -107,6 +125,9 @@ public enum WhatsNew {
     /// skipped three releases hears about the one they are on, and the rest
     /// are simply how the app is now — there for the reading, from You.
     public static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(
+            id: "2026-12-new-look", released: "2026-12-30",
+            items: [.newLook, .saidBack, .catchUp, .readTonight, .listenTogether, .takeTurns, .givenWord, .laidRibbon, .keepsake]),
         WhatsNewRelease(
             id: "2026-10-cards", released: "2026-10-18",
             items: [.askTheRoom]),

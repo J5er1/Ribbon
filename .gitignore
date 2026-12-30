@@ -22,3 +22,6 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# Licensed photographs, fetched by the build (ios/ci_scripts/ci_post_clone.sh)
+ios/Ribbon/Photos/

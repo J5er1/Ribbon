@@ -81,7 +81,7 @@ struct ReflectionCardView: View {
     private func face(open: Bool) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             if let asker {
-                SmallCaps(asker.line, size: 12, color: asker.ink.color)
+                QuietLine(asker.line, color: asker.ink.color)
                     .accessibilityHidden(true)
             }
             Text(card.question)
@@ -128,7 +128,7 @@ struct ReflectionCardView: View {
                     }
                 }
                 Text(Copy.cardOpensWhenEveryoneHasAnswered)
-                    .font(RibbonType.ui(14))
+                    .font(RibbonType.ui(16))
                     .foregroundStyle(Palette.muted)
                     .padding(.top, 4)
             } else {
@@ -180,7 +180,7 @@ struct ReflectionCardView: View {
                 .animation(RibbonMotion.arrive, value: typed || isEditing)
                 if !isEditing {
                     Text(Copy.cardOpensWhenEveryoneHasAnswered)
-                        .font(RibbonType.ui(14))
+                        .font(RibbonType.ui(16))
                         .foregroundStyle(Palette.muted)
                 }
             }
@@ -213,7 +213,7 @@ struct ReflectionCardView: View {
                             PortraitView(
                                 person: person, ink: ink, size: 22,
                                 image: person.flatMap { model.portrait($0.id) })
-                            SmallCaps(name, size: 12, color: ink.color)
+                            QuietLine(name, color: ink.color)
                             Spacer()
                         }
                         Text(answer)
@@ -269,7 +269,7 @@ struct AskTheRoomView: View {
             }
             if let line {
                 Text(line)
-                    .font(RibbonType.ui(14))
+                    .font(RibbonType.ui(16))
                     .foregroundStyle(Palette.muted)
                     .transition(.opacity)
             }
@@ -279,7 +279,7 @@ struct AskTheRoomView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SmallCaps(Copy.yourQuestion, size: 12, color: myInk.color)
+            QuietLine(Copy.yourQuestion, color: myInk.color)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 10) {
                 TextField("", text: $draft, axis: .vertical)

@@ -732,3 +732,36 @@ Then, with two iPhones in one room and the same chapter open on both:
   the mark is there without leaving the book.
 - Read for more than an hour with both open, then mark a verse: it still
   arrives.
+
+## 13. The new look, and what passes between people — not yet applied
+
+By hand, in this order:
+
+1. *Done 30 December 2026:* the five welcome photographs are in the
+   `build-photos` bucket, `BUILD_PHOTOS_KEY` is a secret in Xcode Cloud, and
+   the temporary upload policy is dropped. Left, if CI's pictures should show
+   the photographs too: the same key in GitHub's Actions secrets.
+2. Apply `supabase/migrations/20261230210000_ribbon_what_passes_between.sql`.
+   Until it is, a signed-in phone draws none of the controls that need it.
+3. Deploy `supabase/functions/push`, which says the five new things.
+
+Seen on a real phone, in a room of two:
+
+- Hold a verse near the foot of the screen: the tools are taller than they
+  were. Can the verse still be seen, or be scrolled into view with it held?
+- Me too, reply and talk later on one phone appear on the other.
+- Catch up after the other has marked and written: each thing once, in
+  order, and gone from Home afterwards.
+- Ask for an evening; say yes on the other phone; both are reminded at the
+  hour. Say not tonight: the asker hears nothing.
+- Listen: the page keeps up with the voice; the other phone is offered it,
+  and stays in the same verse in another version. A call, headphones pulled
+  out, the phone locked.
+- Take turns, each on a phone: start on one, join on the other, pass back
+  and forth, finish and go on to the next chapter. Both pages move together,
+  in two versions too. Leave on one phone: the other can still pass.
+- Take turns on one phone. Does a long turn keep the screen awake?
+- Hear a word in Hebrew and in Greek.
+- Lay the ribbon, close the book, open it again: still there.
+- Save a finished book's picture to Photos.
+- Update from the App Store build: shown round once, everything still there.

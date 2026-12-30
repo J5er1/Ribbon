@@ -328,6 +328,28 @@ final class RoomChannel: PresenceService {
         ])
     }
 
+    func sendListening(at verse: VerseAddress?) async {
+        // Only from inside the book, where the others can see you are.
+        guard announcement != nil, let person else { return }
+        var payload: [String: Any] = ["personID": person.id.uuidString.lowercased()]
+        if let verse {
+            payload["book"] = verse.bookID
+            payload["chapter"] = verse.chapter
+            payload["verse"] = verse.verse
+        }
+        broadcast("listening", payload: payload)
+    }
+
+    func sendTurns(_ turns: ReadingTurns?) async {
+        guard announcement != nil, let person else { return }
+        var payload: [String: Any] = ["personID": person.id.uuidString.lowercased()]
+        if let turns, let data = try? JSONEncoder().encode(turns),
+           let body = try? JSONSerialization.jsonObject(with: data) {
+            payload["turns"] = body
+        }
+        broadcast("turns", payload: payload)
+    }
+
     func announceChange() async {
         guard let roomID else { return }
         guard phase == .joined else {
@@ -807,6 +829,29 @@ final class RoomChannel: PresenceService {
                 table: body["table"] as? String, op: body["op"] as? String, row: body["row"] as? String)
             else { return }
             continuation.yield(.rowChanged(roomID: roomID, change: change))
+        case "listening":
+            guard let from = (body["personID"] as? String).flatMap({ UUID(uuidString: $0) }), from != person?.id
+            else { return }
+            var place: VerseAddress?
+            if let book = body["book"] as? String, let chapter = body["chapter"] as? Int,
+               let verse = body["verse"] as? Int, chapter > 0, verse > 0 {
+                place = VerseAddress(bookID: book, chapter: chapter, verse: verse)
+            }
+            continuation.yield(.listening(personID: from, at: place))
+        case "turns":
+            guard let from = (body["personID"] as? String).flatMap({ UUID(uuidString: $0) }), from != person?.id
+            else { return }
+            guard let raw = body["turns"] else {
+                continuation.yield(.turns(personID: from, turns: nil))
+                return
+            }
+            // Dropped whole unless it hangs together: a page is dimmed, and
+            // moved, on the word of it.
+            guard JSONSerialization.isValidJSONObject(raw),
+                  let data = try? JSONSerialization.data(withJSONObject: raw),
+                  let turns = try? JSONDecoder().decode(ReadingTurns.self, from: data), turns.isSound
+            else { return }
+            continuation.yield(.turns(personID: from, turns: turns))
         case "reading":
             // Taken apart defensively: anything missing or malformed is
             // dropped whole rather than guessed at.

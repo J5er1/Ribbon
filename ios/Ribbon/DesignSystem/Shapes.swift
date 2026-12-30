@@ -10,6 +10,8 @@ import SwiftUI
 
 enum RibbonShape {
     static let small: CGFloat = 12
+    /// A bubble, a box to write in (I48).
+    static let medium: CGFloat = 20
     static let row: CGFloat = 16
     static let card: CGFloat = 22
     static let group: CGFloat = 28
@@ -17,13 +19,13 @@ enum RibbonShape {
 
     /// The gap between two tiles in a group: a seam, not a gutter.
     static let seam: CGFloat = 2
-    /// Where text starts inside a tile.
-    static let textInset: CGFloat = 20
+    /// Where a row's text starts from the page's margin: at it (I48).
+    static let textInset: CGFloat = 0
     /// A row with one line of text, and one with two.
     static let rowHeight: CGFloat = 60
     static let tallRowHeight: CGFloat = 76
     /// The page's own margin.
-    static let screenMargin: CGFloat = 20
+    static let screenMargin: CGFloat = 24
 
     /// How much a tile gives under a finger: enough to feel, never enough
     /// to read as a bounce.

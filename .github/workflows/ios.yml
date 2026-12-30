@@ -2,18 +2,33 @@ name: ios
 
 # The iOS app, compiled on every push and pull request — the loop that
 # TestFlight (main only) and Xcode Cloud (whose logs live in App Store
-# Connect) do not close for a change made anywhere but a Mac. No signing,
-# no archive, no simulator boot: one build for the simulator, and the log
-# kept as an artifact so a failure can be read in full.
+# Connect) do not close for a change made anywhere but a Mac. No signing
+# and no archive: one build for the simulator, the log kept as an artifact so
+# a failure can be read in full, and then a picture of every screen the app
+# knows how to pose (App/SampleRoom.swift), kept the same way.
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A newer push to the same branch makes the older build's answer moot.
+concurrency:
+  group: ios-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 40
+    # GitHub sometimes has no Apple silicon Mac to lend for hours, and drops a
+    # job that waits a quarter of an hour. Its Intel Macs are a separate queue,
+    # so both are asked, and a change gets its answer and its pictures from
+    # whichever comes first.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -25,6 +40,13 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      # The licensed photographs, if this repository has been given the key;
+      # without it the app draws cloths in their place.
+      - name: Fetch the welcome photographs
+        env:
+          BUILD_PHOTOS_KEY: ${{ secrets.BUILD_PHOTOS_KEY }}
+        run: ios/ci_scripts/ci_post_clone.sh
+
       # The driver stops scheduling files after the first error by default;
       # asking it to carry on means one run reports every error in the
       # module rather than one per push.
@@ -35,6 +57,8 @@ jobs:
             -project ios/Ribbon.xcodeproj \
             -scheme Ribbon \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            ONLY_ACTIVE_ARCH=YES ARCHS=$(uname -m) \
             -skipMacroValidation \
             -skipPackagePluginValidation \
             CODE_SIGNING_ALLOWED=NO \
@@ -46,6 +70,77 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: xcodebuild-log
+          name: xcodebuild-log-${{ matrix.runner }}
           path: build.log
           retention-days: 7
+
+      - name: Photograph every screen
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 50
+        run: |
+          set -e
+          mkdir -p screens
+          device=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          every=[d for r,ds in json.load(sys.stdin)['devices'].items() if 'iOS-26' in r for d in ds if d['name'].startswith('iPhone')]
+          best=[d for d in every if d['name'].endswith(' Pro')] or every
+          print(best[-1]['udid'])")
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b > /dev/null
+          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/Ribbon.app
+          for scene in $(sed -n '/enum SampleScene/,/static var/p' ios/Ribbon/App/SampleRoom.swift | grep '^ *case' | sed 's/case//; s/,//g'); do
+            SIMCTL_CHILD_RIBBON_SCENE=$scene xcrun simctl launch --terminate-running-process "$device" bible.ribbon.app > /dev/null || echo "::warning::$scene did not launch"
+            # The reading page lands, then does what its scene asks.
+            case $scene in selecting|hebrew|hebrewWord|openNote|listening|laid) wait=9;; *) wait=4;; esac
+            # An Intel Mac draws the simulator without a graphics card.
+            [ "$(uname -m)" = x86_64 ] && wait=$((wait * 2))
+            sleep $wait
+            xcrun simctl io "$device" screenshot --type=jpeg "screens/$scene.jpg" > /dev/null 2>&1
+            # A blank picture is a crash or a page laying itself out for ever:
+            # say which, and where.
+            pid=$(pgrep -f 'Ribbon.app/Ribbon' | head -1 || true)
+            if [ -z "$pid" ]; then
+              echo "::warning::$scene is not running"
+            elif [ "$(ps -o %cpu= -p "$pid" | cut -d. -f1 | tr -d ' ')" -gt 85 ]; then
+              echo "BUSY $scene"
+              sample "$pid" 1 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | grep -E 'Ribbon|SwiftUI|Photos' | cut -c1-200 | head -70 || true
+              echo "BUSY END"
+            fi
+          done
+          ls ~/Library/Logs/DiagnosticReports/Ribbon* 2>/dev/null && cp ~/Library/Logs/DiagnosticReports/Ribbon* screens/ || true
+          for report in screens/*.ips; do
+            [ -f "$report" ] || continue
+            echo "CRASH $report"
+            python3 - "$report" <<'PY' || true
+          import json,sys
+          text=open(sys.argv[1]).read().split("\n",1)[1]
+          r=json.loads(text)
+          print(r.get("exception"), r.get("asi"))
+          t=r["threads"][r.get("faultingThread",0)]
+          for f in t["frames"][:30]: print(r["usedImages"][f["imageIndex"]].get("name"), f.get("symbol"), f.get("sourceFile"), f.get("sourceLine"))
+          PY
+            echo "CRASH END"
+          done
+
+      - name: Keep the pictures
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-${{ matrix.runner }}
+          path: screens
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # The same pictures, small, in the log itself: a reviewer that can read
+      # the log but not the artifact store can still see every screen.
+      - name: Put small copies in the log
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          for one in screens/*.jpg; do
+            [ -f "$one" ] || continue
+            sips -Z 1100 -s format jpeg -s formatOptions 60 "$one" --out small.jpg > /dev/null
+            echo "PICTURE $(basename "$one")"
+            base64 -i small.jpg | fold -w 4000
+            echo "PICTURE END"
+          done

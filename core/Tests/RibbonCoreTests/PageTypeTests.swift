@@ -230,7 +230,7 @@ final class PageTypeTests: XCTestCase {
         for weight in [350, 400, 470, 620] {
             XCTAssertEqual(PageType.faceWeight(weight, face: PageFaces.literata), weight)
         }
-        XCTAssertEqual(PageType.naturalLineMultiple(1.72, face: PageFaces.literata), 1.72)
+        XCTAssertEqual(PageType.naturalLineMultiple(1.72, face: PageFaces.literata), 1.72 / 1.485, accuracy: 1e-9)
     }
 
     // A file naming a face this build does not have, or none, is still set.
@@ -277,7 +277,7 @@ final class PageTypeTests: XCTestCase {
             for m in PageType.lineHeightScale.values {
                 let multiple = Double(m) / 100
                 let pitch = 19 * face.sizeMatch * face.naturalLine * PageType.naturalLineMultiple(multiple, face: face)
-                XCTAssertEqual(pitch, 19 * 1.485 * multiple, accuracy: 1e-9, "\(face.id) at \(m)")
+                XCTAssertEqual(pitch, 19 * multiple, accuracy: 1e-9, "\(face.id) at \(m)")
             }
         }
     }
@@ -288,7 +288,7 @@ final class PageTypeTests: XCTestCase {
         for face in PageFaces.all {
             let natural = 19 * face.sizeMatch * face.naturalLine
             XCTAssertEqual(
-                natural + PageType.extraLeading(size: 19, multiple: 1.72, face: face), 19 * 1.485 * 1.72,
+                natural + PageType.extraLeading(size: 19, multiple: 1.72, face: face), 19 * 1.72,
                 accuracy: 1e-9, face.id)
         }
     }

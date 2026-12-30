@@ -100,25 +100,15 @@ struct InkDot: View {
     }
 }
 
-/// The way in (S01): one wide control. A control says exactly what happens.
+/// The way in: one wide control, which is the bookplate now (I48). A
+/// control says exactly what happens.
 struct WayInButton: View {
     var title: String
+    var ready = true
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(RibbonType.uiMedium(18))
-                .foregroundStyle(Palette.ground)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(Palette.chartreuse, in: Capsule())
-                .contentShape(Capsule())
-        }
-        // The same give as a tile: the room's one wide control answers a
-        // finger the way everything else in the room does.
-        .buttonStyle(.pressable)
-        .hoverEffect(.lift)
+        Bookplate(title: title, ready: ready, action: action)
     }
 }
 
@@ -133,12 +123,32 @@ struct QuietControl: View {
 
     var body: some View {
         Button(action: action) {
-            SmallCaps(title, size: 13, color: Palette.muted)
+            Text(title)
+                .font(RibbonType.uiMedium(16))
+                .foregroundStyle(PageInk.muted)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle().inset(by: -8))
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
+    }
+}
+
+/// A quiet word about something: when, whose, where. Sixteen points, the
+/// smallest the app sets (I48), where there were small caps at eleven.
+struct QuietLine: View {
+    var text: String
+    var color: Color
+
+    init(_ text: String, color: Color = PageInk.muted) {
+        self.text = text
+        self.color = color
+    }
+
+    var body: some View {
+        Text(text)
+            .font(RibbonType.ui(16))
+            .foregroundStyle(color)
     }
 }
 
@@ -155,7 +165,7 @@ extension View {
     /// character Scripture lines, a way-in capsule a thousand points wide.
     /// A no-op at phone widths, so nothing branches on size class.
     func readableColumn(maxWidth: CGFloat = 620) -> some View {
-        frame(maxWidth: maxWidth)
+        frame(maxWidth: maxWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
     }
 }

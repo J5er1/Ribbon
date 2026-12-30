@@ -87,10 +87,30 @@ final class AppModel {
     /// so the page can say again where it is.
     private(set) var channelOpens = 0
 
+    /// A light cloth is under the clock (I48), so the clock is drawn dark.
+    var clothUnderClock = false
+    /// What a page over all of it (the way in, the round, catching up) has
+    /// under the clock, while it is up.
+    var clockOver: Bool?
+    /// A book asked for from a page pushed over the four places: the root
+    /// opens it, and the pages go from under it.
+    var pendingBook: Reading?
+    /// The licensed chapters quoted in Saved, once read off the disk.
+    @ObservationIgnored var quotedChapters: [String: ScriptureChapter] = [:]
+
     /// Portraits cache (person id → image).
     private var portraits: [UUID: UIImage] = [:]
     /// Each portrait's colour, worked out once per image (I47).
     @ObservationIgnored private var portraitTints: [UUID: (image: ObjectIdentifier, tint: Color)] = [:]
+
+#if DEBUG
+    /// Somebody in the book, for a picture of the app (`SampleRoom`).
+    func pretend(present people: [PresentPerson]) {
+        presentPeople = people
+        pretending = true
+    }
+    private var pretending = false
+#endif
 
     init(state: AppState, store: LocalStore, presence: PresenceService) {
         self.state = state
@@ -182,6 +202,10 @@ final class AppModel {
                     self.roomChangedRemotely(roomID)
                 case .rowChanged(let roomID, let change):
                     self.rowChangedRemotely(change, in: roomID)
+                case .listening(let personID, let place):
+                    self.listeningHeard[personID] = place.map { (at: $0, said: Date()) }
+                case .turns(let personID, let turns):
+                    self.turnsHeard[personID] = turns.map { (turns: $0, said: Date()) }
                 case .reading(let personID, let source, let book, let report, let translation, let word, let wordsSource):
                     self.heardReading(
                         personID, source: source, book: book, report: report,
@@ -238,7 +262,64 @@ final class AppModel {
     /// their line (Law 3): a quiet follower follows at presence's
     /// precision — the line of someone another follower is keeping sent,
     /// while it keeps coming, and their presence once it stops.
+    /// Whose book is being read aloud, and the verse it has come to (A77).
+    private(set) var listeningHeard: [UUID: (at: VerseAddress, said: Date)] = [:]
+
+    /// Somebody listening to this book now, that you could listen with.
+    func listening(to bookID: String) -> (person: UUID, at: VerseAddress)? {
+        listeningHeard
+            .filter { $0.value.at.bookID == bookID && Date().timeIntervalSince($0.value.said) < 90 }
+            .max { $0.value.said < $1.value.said }
+            .map { (person: $0.key, at: $0.value.at) }
+    }
+
+    /// Yours has come to a verse, or stopped. Reading quietly says nothing.
+    func sayListening(at verse: VerseAddress?) {
+        guard !readingQuietly else { return }
+        Task { await presence.sendListening(at: verse) }
+    }
+
+    /// The chapters being read in turns on other phones, as each last said
+    /// (A80). A phone in one says it again every twenty seconds.
+    private(set) var turnsHeard: [UUID: (turns: ReadingTurns, said: Date)] = [:]
+
+    private func freshTurns() -> [UUID: ReadingTurns] {
+        turnsHeard.filter { Date().timeIntervalSince($0.value.said) < 60 }.mapValues { $0.turns }
+    }
+
+    /// Whoever has this same reading open on a phone of their own.
+    func inTurns(_ id: UUID) -> Set<UUID> {
+        Set(freshTurns().filter { $0.value.id == id }.keys)
+    }
+
+    /// A reading in turns that somebody has you down for.
+    func turnsOffered(in bookID: String) -> (person: UUID, turns: ReadingTurns)? {
+        guard let me = me?.id else { return nil }
+        return freshTurns()
+            .filter { $0.value.bookID == bookID && $0.value.people.contains(me) }
+            .max { $0.value.step < $1.value.step }
+            .map { (person: $0.key, turns: $0.value) }
+    }
+
+    /// What yours should give way to: the same reading further on, or, while
+    /// nobody has joined yours, the one somebody else started just as you did.
+    func turns(after mine: ReadingTurns) -> ReadingTurns? {
+        let alone = inTurns(mine.id).isEmpty
+        return freshTurns().values
+            .filter { mine.yields(to: $0) && $0.bookID == mine.bookID }
+            .filter { $0.id == mine.id || (alone && Set($0.people) == Set(mine.people)) }
+            .max { $0.step < $1.step }
+    }
+
+    /// Yours has changed, or you have left it. Reading quietly says nothing.
+    func sayTurns(_ turns: ReadingTurns?) {
+        guard !readingQuietly else { return }
+        Task { await presence.sendTurns(turns) }
+    }
+
     private func heardPresence(_ people: [PresentPerson]) {
+        listeningHeard = listeningHeard.filter { heard in people.contains { $0.id == heard.key } }
+        turnsHeard = turnsHeard.filter { heard in people.contains { $0.id == heard.key } }
         let here = Set(people.map(\.id))
         readingHeard = readingHeard.filter { here.contains($0.key) }
         let now = Date()
@@ -604,6 +685,34 @@ final class AppModel {
         members(of: room).count >= 3
     }
 
+    /// The colour of somebody's ribbon in a room (I48). Their ink, where
+    /// they have one; and where they have not picked, one of the inks nobody
+    /// here has, given out in the order people joined, so that every phone
+    /// in the room gives them the same.
+    func ribbonInk(of personID: UUID, in room: Room) -> Ink {
+        let members = members(of: room)
+        if let picked = members.first(where: { $0.personID == personID })?.ink { return picked }
+        var left = [Ink.indigo, .rose, .jade, .ochre, .iris, .clay, .teal, .plum, .sky, .moss, .crimson, .bronze]
+        left.removeAll { ink in members.contains { $0.ink == ink } }
+        for member in members where member.ink == nil {
+            guard !left.isEmpty else { break }
+            let ink = left.removeFirst()
+            if member.personID == personID { return ink }
+        }
+        return .indigo
+    }
+
+    /// A room, said as a person would say it (I48): "You and Maya", its own
+    /// name when it has one, and, for a room nobody has joined yet, only
+    /// what it is.
+    func spokenName(of room: Room) -> String {
+        if let name = room.name, !name.isEmpty { return name }
+        let others = members(of: room)
+            .filter { $0.personID != state.me?.id }
+            .compactMap { person($0.personID).map { firstName($0.name) } }
+        return others.isEmpty ? Copy.yourReading : Copy.youAnd(others)
+    }
+
     /// The display name of a room: its own, or the members' first names.
     func displayName(of room: Room) -> String {
         if let name = room.name, !name.isEmpty { return name }
@@ -860,6 +969,9 @@ final class AppModel {
         case .wouldOpen(let membershipID):
             guard let membership = state.memberships.first(where: { $0.id == membershipID }) else { return }
             try await remote.push(wouldOpen: membership.wouldOpen, membership: membership)
+        case .exchange(let id):
+            guard let exchange = state.exchanges.first(where: { $0.id == id }) else { return }
+            try await remote.push(exchange: exchange)
         case .roomLine(let roomID):
             guard let room = state.rooms.first(where: { $0.id == roomID }) else { return }
             try await remote.push(roomLine: room.line, room: room)
@@ -975,9 +1087,30 @@ final class AppModel {
 
     // MARK: - Readings and the fire
 
-    /// The room's one open reading.
+    /// The room's open reading: of the books it has begun and not finished,
+    /// the one last begun, or the one you last read in, whichever is later
+    /// (I48). It was the first ever begun, so a second book started beside
+    /// it was read once and never seen again.
     func openReading(in room: Room) -> Reading? {
-        state.readings.first { $0.roomID == room.id && !$0.isFinished }
+        openReadings(in: room).first
+    }
+
+    /// Every book the room has begun and not finished, the latest first.
+    func openReadings(in room: Room) -> [Reading] {
+        func touched(_ reading: Reading) -> Date {
+            let read = state.positions
+                .first { $0.readingID == reading.id && $0.personID == state.me?.id }?.updatedAt
+            return max(reading.startedAt, read ?? .distantPast)
+        }
+        return state.readings
+            .filter { $0.roomID == room.id && !$0.isFinished }
+            .sorted { touched($0) > touched($1) }
+    }
+
+    /// The room's reading of a book, begun if it has not been: a book the
+    /// room already has open is the same reading, never a second one.
+    func reading(of bookID: String, in room: Room) -> Reading {
+        openReadings(in: room).first { $0.bookID == bookID } ?? startReading(bookID: bookID, in: room)
     }
 
     /// The shelf: every finished reading, oldest first (S10).
@@ -1085,8 +1218,10 @@ final class AppModel {
 
     /// Closing the book leaves the ribbon where you were. One per reading,
     /// last placed wins; placing it where it already is says nothing.
-    func leaveTheRibbon(in reading: Reading, at address: VerseAddress) {
+    /// One you laid by hand stays where you laid it (A77).
+    func leaveTheRibbon(in reading: Reading, at address: VerseAddress, byHand: Bool = false) {
         guard let me = state.me, !reading.isFinished else { return }
+        if !byHand, laidRibbon(in: reading) != nil { return }
         let placed = Ribbon(readingID: reading.id, personID: me.id, chapter: address.chapter, verse: address.verse, placedAt: Date())
         if let existing = ribbon(in: reading),
            existing.chapter == placed.chapter, existing.verse == placed.verse, existing.personID == placed.personID {
@@ -1103,7 +1238,12 @@ final class AppModel {
     /// The ribbon, if it is somewhere other than where you are. Offered,
     /// never applied; and never in the same sentence as your own place.
     func ribbonWorthOffering(in reading: Reading) -> Ribbon? {
-        guard !reading.isFinished, let ribbon = ribbon(in: reading) else { return nil }
+        guard !reading.isFinished else { return nil }
+        // Yours, laid by hand, comes before wherever anybody has carried it.
+        let laid = laidRibbon(in: reading).flatMap { at in
+            state.me.map { Ribbon(readingID: reading.id, personID: $0.id, chapter: at.chapter, verse: at.verse, placedAt: .now) }
+        }
+        guard let ribbon = laid ?? ribbon(in: reading) else { return nil }
         let mine = myPosition(in: reading)
         if ribbon.chapter == mine.chapter && ribbon.verse == mine.verse { return nil }
         return ribbon
@@ -1153,6 +1293,8 @@ final class AppModel {
 
     /// Everything this phone holds for some readings, gone.
     private func forget(readings ids: Set<UUID>) {
+        state.exchanges.removeAll { $0.readingID.map(ids.contains) == true }
+        for id in ids { state.laidRibbons[id] = nil }
         state.readings.removeAll { ids.contains($0.id) }
         state.notes.removeAll { ids.contains($0.readingID) }
         state.highlights.removeAll { ids.contains($0.readingID) }
@@ -1219,7 +1361,7 @@ final class AppModel {
     func notes(in room: Room, matching query: String) -> [Note] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard query.count >= 2, let me = state.me else { return [] }
-        let readings = [openReading(in: room)].compactMap { $0 } + shelf(of: room).reversed()
+        let readings = openReadings(in: room) + shelf(of: room).reversed()
         return readings.flatMap { reading in
             notes(in: reading).filter { note in
                 guard note.authorID == me.id || note.foundBy.contains(me.id) else { return false }
@@ -1231,8 +1373,11 @@ final class AppModel {
     /// Notes left for me that I haven't found yet — the room's waiting rows
     /// (S01). Rows, never a count, never a badge.
     func waitingNotes(in room: Room) -> [Note] {
-        guard let me = state.me, let reading = openReading(in: room) else { return [] }
-        return notes(in: reading).filter { $0.authorID != me.id && !$0.foundBy.contains(me.id) }
+        guard let me = state.me else { return [] }
+        // In every book the room has open, the one you are in first.
+        return openReadings(in: room).flatMap { reading in
+            notes(in: reading).filter { $0.authorID != me.id && !$0.foundBy.contains(me.id) }
+        }
     }
 
     @discardableResult
@@ -1413,10 +1558,9 @@ final class AppModel {
     /// My ink for a highlight right now: my membership ink when the room is
     /// three or more, else free choice.
     func inkForNewHighlight(in room: Room) -> Ink? {
-        if inkIsIdentity(in: room) {
-            return myMembership(in: room)?.ink
-        }
-        return nil  // free palette; the toolbar offers all eight
+        // Any ink, in a room of any size (A77): *"users also like being able
+        // to highlight in any color"*. Who made a mark is a tap away.
+        nil
     }
 
     // MARK: - Reflection Cards (§4.6, S08, S09)
@@ -1511,6 +1655,201 @@ final class AppModel {
         if let remote, remote.isSignedIn {
             pushing { try? await remote.push(card: updated) }
         }
+    }
+
+    // MARK: - What passes between people (A77)
+
+    /// Whether the project has somewhere to keep it, asked on each refresh
+    /// until the answer is yes.
+    private(set) var serverExchanges = false
+
+    /// Whether anything said here would reach anybody. On a phone with no
+    /// account it is all your own, and kept here.
+    func mayExchange(in room: Room) -> Bool {
+#if DEBUG
+        if pretending { return true }
+#endif
+        guard !room.isPaused else { return false }
+        guard remote != nil, isSignedIn else { return members(of: room).count <= 1 }
+        return serverExchanges
+    }
+
+    func exchanges(in room: Room) -> [Exchange] {
+        state.exchanges.filter { $0.roomID == room.id }
+    }
+
+    /// Say one thing. It is here at once, and on its way.
+    @discardableResult
+    func say(
+        _ kind: ExchangeKind, in room: Room, reading: Reading? = nil, about: UUID? = nil,
+        to person: UUID? = nil, verse: VerseAddress? = nil, body: String? = nil,
+        word: GivenWord? = nil, at: Date? = nil
+    ) -> Exchange? {
+        guard let me = state.me else { return nil }
+        let said = body.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .flatMap { $0.isEmpty ? nil : String($0.prefix(Exchanges.longest)) }
+        if kind == .reply || kind == .prayer, said == nil { return nil }
+        let exchange = Exchange(
+            roomID: room.id, readingID: reading?.id, kind: kind, about: about, personID: me.id,
+            toID: person, verse: verse, body: said, word: word, at: at, createdAt: Date())
+        state.exchanges.append(exchange)
+        persist()
+        sayItAgainIfNeeded(exchange.id, .exchange(exchange.id))
+        return exchange
+    }
+
+    /// Take back something you said. Only yours.
+    func takeBack(_ exchange: Exchange) {
+        guard exchange.personID == state.me?.id else { return }
+        let id = exchange.id
+        state.exchanges.removeAll { $0.id == id || $0.about == id }
+        state.unsaid.removeValue(forKey: id)
+        if let remote, remote.isSignedIn {
+            state.pendingExchangeDeletes.insert(id)
+            persist()
+            pushing { [weak self] in
+                if (try? await remote.deleteExchange(id: id)) != nil {
+                    self?.state.pendingExchangeDeletes.remove(id)
+                    self?.persist()
+                }
+            }
+        } else {
+            persist()
+        }
+    }
+
+    /// Say it, or take it back: a second tap undoes the first.
+    func toggle(_ kind: ExchangeKind, about id: UUID, in room: Room, reading: Reading?) {
+        guard let me = state.me else { return }
+        if let mine = Exchanges.mine(kind, about: id, by: me.id, in: exchanges(in: room)) {
+            takeBack(mine)
+        } else {
+            say(kind, in: room, reading: reading, about: id)
+        }
+    }
+
+    /// To be talked about, or not after all: yours is taken back; one
+    /// somebody else asked for is said to have been talked about.
+    func toggleTalkLater(about id: UUID, in room: Room, reading: Reading?) {
+        guard let me = state.me else { return }
+        let all = exchanges(in: room)
+        guard Exchanges.isToTalkAbout(id, in: all) else {
+            say(.talkLater, in: room, reading: reading, about: id)
+            return
+        }
+        let others = all.contains { $0.kind == .talkLater && $0.about == id && $0.personID != me.id }
+        if !others, let mine = all.last(where: { $0.kind == .talkLater && $0.about == id }) {
+            takeBack(mine)
+        } else {
+            say(.talked, in: room, reading: reading, about: id)
+        }
+    }
+
+    // MARK: Tonight
+
+    func evening(in room: Room, now: Date = Date()) -> Evening {
+        guard let me = state.me else { return .open }
+        return Exchanges.evening(in: exchanges(in: room), for: me.id, now: now)
+    }
+
+    /// The people an evening is agreed with, besides you.
+    func company(_ evening: Evening) -> [UUID] {
+        guard case .agreed(let ask, let yes) = evening else { return [] }
+        return ([ask.personID] + yes).filter { $0 != state.me?.id }
+    }
+
+    func askTonight(at hour: Date, in room: Room) {
+        say(.tonight, in: room, at: hour)
+        remindOfTheEvening(in: room)
+    }
+
+    func answer(_ ask: Exchange, _ yes: Bool, in room: Room) {
+        say(yes ? .yes : .notTonight, in: room, about: ask.id)
+        remindOfTheEvening(in: room)
+    }
+
+    /// The phone's own reminder at the hour, while the evening is agreed;
+    /// gone when it is not.
+    func remindOfTheEvening(in room: Room) {
+        let id = "\(room.id.uuidString).evening"
+        let evening = self.evening(in: room)
+        guard case .agreed(let ask, _) = evening, let hour = ask.at, hour > Date(),
+              notificationPrefs(for: room).readTonight
+        else {
+            Notifications.forget(ids: [id])
+            return
+        }
+        let names = company(evening).compactMap { person($0).map { firstName($0.name) } }
+        Notifications.remind(id: id, line: Copy.eveningReminder(names), at: hour, to: .room(roomID: room.id))
+    }
+
+    // MARK: Catch up
+
+    /// Everything left for you since you last caught up.
+    func leftForMe(in room: Room) -> [LeftForYou] {
+        guard let me = state.me else { return [] }
+        let ids = Set(state.readings.filter { $0.roomID == room.id && !$0.isFinished }.map(\.id))
+        let since = state.caughtUp[room.id] ?? myMembership(in: room)?.joinedAt ?? .distantPast
+        return CatchUp.left(
+            for: me.id,
+            notes: state.notes.filter { ids.contains($0.readingID) },
+            marks: state.highlights.filter { ids.contains($0.readingID) },
+            exchanges: exchanges(in: room), since: since)
+    }
+
+    /// You have been through it, up to here.
+    func caughtUp(in room: Room, through date: Date) {
+        if let already = state.caughtUp[room.id], already >= date { return }
+        state.caughtUp[room.id] = date
+        persist()
+    }
+
+    /// Rooms this phone was already in when catching up arrived start from
+    /// today: a year of marks is not news.
+    private func startCatchingUp() {
+        let new = state.rooms.filter { state.caughtUp[$0.id] == nil }
+        guard !new.isEmpty else { return }
+        for room in new { state.caughtUp[room.id] = Date() }
+        persist()
+    }
+
+    private func mergeExchanges(_ graph: RoomGraph) {
+        startCatchingUp()
+        guard graph.exchangesComplete else { return }
+        let deleting = state.pendingExchangeDeletes
+        var stillGoingUp: Set<UUID> = []
+        for write in state.unsaid.values {
+            if case .exchange(let id) = write { stillGoingUp.insert(id) }
+        }
+        let pulled = graph.exchanges.compactMap(\.exchange).filter { !deleting.contains($0.id) }
+        let here = Set(pulled.map(\.id))
+        let rooms = Set(graph.rooms.map(\.id))
+        // The backend's answer is the whole of it, bar what is still on its
+        // way up from here and what is in rooms it did not answer for.
+        let kept = state.exchanges.filter { one in
+            !here.contains(one.id) && (!rooms.contains(one.roomID) || stillGoingUp.contains(one.id))
+        }
+        let next = (kept + pulled).sorted { $0.createdAt < $1.createdAt }
+        if next != state.exchanges { state.exchanges = next }
+        for room in state.rooms { remindOfTheEvening(in: room) }
+    }
+
+    // MARK: The ribbon, laid by hand
+
+    /// Lay the ribbon at a verse yourself. Closing the book leaves it there.
+    func layTheRibbon(in reading: Reading, at address: VerseAddress) {
+        state.laidRibbons[reading.id] = address
+        leaveTheRibbon(in: reading, at: address, byHand: true)
+    }
+
+    /// Where you laid it. It stays there on this phone whoever closes the
+    /// book after you.
+    func laidRibbon(in reading: Reading) -> VerseAddress? { state.laidRibbons[reading.id] }
+
+    /// Let it be carried along with you again.
+    func liftTheRibbon(in reading: Reading) {
+        state.laidRibbons[reading.id] = nil
+        persist()
     }
 
     // MARK: - Settings
@@ -1637,12 +1976,26 @@ final class AppModel {
     /// built underneath it, so leaving is one movement from reading.
     private(set) var whatsNew: WhatsNewRelease?
 
+    /// Somebody who already uses Ribbon is being shown round the new look
+    /// (I48).
+    private(set) var showingRound = false
+
+    /// They have been, or would rather not be.
+    func shownRound() {
+        showingRound = false
+        guard !state.hasSeenNewLook else { return }
+        state.hasSeenNewLook = true
+        persist()
+    }
+
     /// A tap from outside has arrived. Before the decision it makes this
     /// launch not a plain one, so the screen waits for the next; with the
     /// screen up, it takes the screen with it — the tap goes where it
     /// meant rather than arriving underneath a page of news.
     func sentFromOutside() {
         sentSomewhere = true
+        // Owed still: the next plain launch shows them round.
+        showingRound = false
         leaveWhatsNew()
     }
 
@@ -1663,6 +2016,18 @@ final class AppModel {
         // older release and then lost its person — but the four questions
         // are what this phone is about to show, and a tour in front of them
         // is the thing §6.1 forbids outright.
+        // Somebody who knew Ribbon before the new look is shown round it
+        // once (I48), in place of the release's page; it says the same and
+        // more. Somebody new never needs to be.
+        if !hasHistory, !state.hasSeenNewLook {
+            state.hasSeenNewLook = true
+            persist()
+        }
+        if hasHistory, isOnboardedPerson, plainLaunch, !state.hasSeenNewLook {
+            showingRound = true
+            recordWhatsNew(WhatsNew.releases.first?.id)
+            return
+        }
         let release = hasHistory && isOnboardedPerson
             ? WhatsNew.toShow(lastSeen: lastSeen, hasHistory: hasHistory, plainLaunch: plainLaunch)
             : nil
@@ -1710,6 +2075,14 @@ final class AppModel {
     }
 
     /// "Tell me": the system's own prompt, now and only now.
+    /// Asked in passing, when something was just done that a notification is
+    /// for (A77). Once, as ever.
+    func askForNotificationsOnce() async {
+        guard !state.hasAskedAboutNotifications, !Notifications.allowed else { return }
+        await askForNotifications()
+        for room in state.rooms { remindOfTheEvening(in: room) }
+    }
+
     func askForNotifications() async {
         markAskedAboutNotifications()
         await Notifications.ask()
@@ -1756,6 +2129,8 @@ final class AppModel {
         let whatsNewSeen = WhatsNew.releases.first?.id ?? state.whatsNewSeen
         state = AppState()
         state.whatsNewSeen = whatsNewSeen
+        // The new look is all they will ever have met here (I48).
+        state.hasSeenNewLook = true
         portraits = [:]
         persist()
         RoomWatch.stop()
@@ -2447,6 +2822,12 @@ final class AppModel {
                 pendingHighlightDeletes.remove(highlightID)
             }
         }
+        for id in Array(state.pendingExchangeDeletes) {
+            if (try? await remote.deleteExchange(id: id)) != nil {
+                state.pendingExchangeDeletes.remove(id)
+                persist()
+            }
+        }
         for (key, write) in unsaid {
             if (try? await perform(write, on: remote)) != nil {
                 unsaid.removeValue(forKey: key)
@@ -2470,6 +2851,9 @@ final class AppModel {
         }
         if !serverCardsByTheRoom, let there = await remote.roomCardsAreThere() {
             serverCardsByTheRoom = there
+        }
+        if !serverExchanges, let there = await remote.exchangesAreThere() {
+            serverExchanges = there
         }
         let pull = liveRows.pullBegins()
         guard let graph = try? await remote.pullRooms() else { return .none }
@@ -2894,6 +3278,8 @@ final class AppModel {
                     && !landedSince.contains(highlight.id)
             }
         }
+
+        mergeExchanges(graph)
 
         // The ribbon: last placed wins.
         for row in graph.ribbons {

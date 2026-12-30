@@ -28,7 +28,7 @@ struct SignInInline: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 16) {
             if phase == .email {
                 // What the button does, not whose service it is (A46): a
                 // browser sign-in where the build has one, a passkey where
@@ -36,7 +36,7 @@ struct SignInInline: View {
                 // code underneath either — the thread that always works.
                 if model.auth0Available {
                     WayInButton(title: Copy.signInInABrowser) { signInWithAuth0() }
-                        .padding(.horizontal, 30)
+                        .padding(.horizontal, 0)
                 }
                 if model.passkeysAvailable {
                     QuietControl(title: Copy.useAPasskey) { signInWithPasskey() }
@@ -46,32 +46,26 @@ struct SignInInline: View {
             case .email:
                 CentredTextField(
                     text: $email, prompt: Copy.yourEmail, submitLabel: .send,
-                    keyboard: .emailAddress, contentType: .emailAddress,
+                    keyboard: .emailAddress, contentType: .emailAddress, centred: false,
                     focus: $focused, onSubmit: sendCode)
-                WayInButton(title: Copy.sendTheCode) { sendCode() }
-                    .padding(.horizontal, 40)
-                    .disabled(!emailReady || busy)
-                    .opacity(readiness(emailReady))
+                WayInButton(title: Copy.sendTheCode, ready: emailReady && !busy) { sendCode() }
             case .code:
                 Text(Copy.codeOnItsWay)
-                    .font(RibbonType.ui(15))
-                    .foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.center)
+                    .font(RibbonType.ui(18))
+                    .foregroundStyle(PageInk.muted)
+                    .fixedSize(horizontal: false, vertical: true)
                 CentredTextField(
                     text: $code, prompt: Copy.theCode, submitLabel: .done,
-                    keyboard: .numberPad, contentType: .oneTimeCode,
+                    keyboard: .numberPad, contentType: .oneTimeCode, centred: false,
                     focus: $focused, onSubmit: verify)
-                WayInButton(title: Copy.signIn) { verify() }
-                    .padding(.horizontal, 40)
-                    .disabled(!codeReady || busy)
-                    .opacity(readiness(codeReady))
+                WayInButton(title: Copy.signIn, ready: codeReady && !busy) { verify() }
                 QuietControl(title: Copy.sendANewCode) { sendCode() }
             }
             if let errorLine {
                 Text(errorLine)
-                    .font(RibbonType.ui(14))
-                    .foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.center)
+                    .font(RibbonType.ui(16))
+                    .foregroundStyle(PageInk.muted)
+                    .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity)
             }
             if let onCancel {
@@ -91,13 +85,6 @@ struct SignInInline: View {
 
     private var emailReady: Bool { email.contains("@") }
     private var codeReady: Bool { !code.trimmingCharacters(in: .whitespaces).isEmpty }
-
-    /// Faint until there is something to send, lowered while it is being
-    /// sent, whole otherwise.
-    private func readiness(_ ready: Bool) -> Double {
-        guard ready else { return 0.3 }
-        return busy ? 0.55 : 1
-    }
 
     private func signInWithAuth0() {
         guard !busy else { return }
