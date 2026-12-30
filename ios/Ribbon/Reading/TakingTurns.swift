@@ -62,20 +62,26 @@ struct TurnsSheet: View {
                     }
                 }
                 section(Copy.whoReadsFirst)
-                PeopleRow(people: people, room: room, chosen: first.map { [$0] } ?? []) { id in
+                PeopleRow(people: people, room: room, chosen: first.map { [$0] } ?? [], dims: false) { id in
                     withAnimation(RibbonMotion.arrive) { first = id }
                 }
-                Bookplate(title: Copy.startReading, ready: people.count > 1) {
-                    guard let turns = ReadingTurns(
-                        of: chapter, in: bookID, by: split, people: people, from: starter) else { return }
-                    dismiss()
-                    onStart(turns)
-                }
-                .padding(.top, 32)
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, PageInk.margin)
             .padding(.bottom, 24)
+        }
+        // Always in reach, however many people there are to choose from.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Bookplate(title: Copy.startReading, ready: people.count > 1) {
+                guard let turns = ReadingTurns(
+                    of: chapter, in: bookID, by: split, people: people, from: starter) else { return }
+                dismiss()
+                onStart(turns)
+            }
+            .padding(.horizontal, PageInk.margin)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            .background(Palette.ground, ignoresSafeAreaEdges: .bottom)
         }
         .exchangeSheet([.large])
         .onAppear {
@@ -221,6 +227,8 @@ private struct PeopleRow: View {
     var people: [UUID]
     let room: Room
     var chosen: Set<UUID>
+    /// Whoever is not reading steps back; whoever is not first does not.
+    var dims = true
     var onTap: (UUID) -> Void
 
     var body: some View {
@@ -231,7 +239,7 @@ private struct PeopleRow: View {
                     Button { onTap(id) } label: {
                         VStack(spacing: 6) {
                             ReaderDisc(id: id, room: room)
-                                .opacity(on ? 1 : 0.35)
+                                .opacity(on || !dims ? 1 : 0.35)
                                 .overlay {
                                     Circle()
                                         .strokeBorder(Palette.text, lineWidth: 2)
