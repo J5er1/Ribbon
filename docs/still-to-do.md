@@ -793,3 +793,15 @@ Seen on two real phones:
 - A youth group: a member who is not the leader sees no link and no asks.
 - Get a new link; the old one has expired.
 - The same asks in the browser, on a phone without the app.
+
+## 15. Following each other (A81)
+
+Seen on two real phones:
+
+- Two books open in the group, one of you in each. "Read with" on Home opens
+  the other's book and goes to their verse. So does their portrait, tapped on
+  the page.
+- With them following you, close the book and open it from Home: scroll, and
+  their page goes with yours at the first try.
+- Follow each other by tapping portraits: whoever scrolls first leads.
+- Open another book over the one you are in: they still see you reading.

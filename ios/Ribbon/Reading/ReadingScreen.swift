@@ -480,6 +480,11 @@ struct ReadingScreen: View {
                 // still running from before ends here (§4.2) — or it would
                 // carry the page off the verse it was sent to.
                 if openAt != nil { endFollow() }
+                // Come here after somebody reading this book (A81).
+                if let them = model.followingInto {
+                    model.followingInto = nil
+                    if openAt == nil { model.followingPersonID = them }
+                }
                 // On the verse, not the top of its chapter (deviation 7,
                 // I30), or on the card. The page is rising while this
                 // happens, so the moves are made without animation: it
@@ -500,14 +505,19 @@ struct ReadingScreen: View {
                 model.bookAppeared(reading)
             }
             .onDisappear {
-                // Out of the book, still in the room: the line stays open so
-                // the room keeps hearing about itself.
-                Task { await model.presence.withdraw() }
+                // Another book opened over this one has already said where
+                // you are, and whom you follow: this page going is not you
+                // going (A81).
+                if !model.isUnderAnother(reading) {
+                    // Out of the book, still in the room: the line stays open
+                    // so the room keeps hearing about itself.
+                    Task { await model.presence.withdraw() }
+                    // A follow does not outlive its page. Leaving the book is
+                    // the untrack, which says it.
+                    if model.followingPersonID != nil { model.followingPersonID = nil }
+                    UIApplication.shared.isIdleTimerDisabled = false
+                }
                 model.bookDisappeared(reading)
-                // A follow does not outlive its page. Leaving the book is
-                // the untrack, which says it.
-                if model.followingPersonID != nil { model.followingPersonID = nil }
-                UIApplication.shared.isIdleTimerDisabled = false
                 followState.settleTask?.cancel()
                 followState.settleTask = nil
             }
@@ -1852,6 +1862,15 @@ struct ReadingScreen: View {
             endFollow()
             return
         }
+        // In another of the room's books: a follow from this page could only
+        // wait for them to come to it. Theirs opens, with you after them.
+        if let theirs = model.reading(with: person, in: room), theirs.id != reading.id {
+            endFollow(telling: false)
+            keepYourPlace()
+            model.followingInto = person.id
+            model.pendingBook = theirs
+            return
+        }
         // Tap a portrait to follow — no confirmation dialog (§4.2). Where
         // you were is where the page says, not the last throttled save of
         // it; and following someone else instead keeps the place you were
@@ -2348,7 +2367,9 @@ struct ReadingScreen: View {
         let touched = followState.restAtTouch
         followState.restAtTouch = nil
         guard model.followingPersonID != nil else { return }
-        guard followState.band == .unused, followedIsHere, let rest = touched ?? restingPlace() else {
+        // Each following the other, the two pages wait on one another. The
+        // first to scroll leads, at once, and the other goes with them (A81).
+        guard followState.band == .unused, followedIsHere, !followedIsWithMe, let rest = touched ?? restingPlace() else {
             endFollow()
             return
         }
@@ -2371,6 +2392,11 @@ struct ReadingScreen: View {
     private func bandReturned() {
         followState.movingUntil = Date().addingTimeInterval(0.15)
         if followState.band == .returning { followState.band = .spent }
+    }
+
+    /// The person you follow is following you.
+    private var followedIsWithMe: Bool {
+        model.presentPeople.first { $0.id == model.followingPersonID }.map { model.isWithMe($0) } ?? false
     }
 
     /// The person you follow is in the room and in this book.

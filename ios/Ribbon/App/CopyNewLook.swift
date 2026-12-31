@@ -26,6 +26,7 @@ extension Copy {
     }
     static let changeWhoYoureReadingWith = "Change who you're reading with"
     static func isReadingNow(_ name: String) -> String { "\(name) is reading now" }
+    static func isReadingNow(_ name: String, _ place: String) -> String { "\(name) is reading \(place) now" }
     static func isAt(_ name: String, _ place: String) -> String { "\(name) is at \(place)" }
     static func areAt(_ names: [String], _ place: String) -> String { "\(listOf(names)) are at \(place)" }
     static func readWithNow(_ name: String) -> String { "Read with \(name) now" }

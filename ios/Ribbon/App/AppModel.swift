@@ -76,6 +76,9 @@ final class AppModel {
     var readingQuietly = false
     /// The person being followed, if any.
     var followingPersonID: UUID?
+    /// Somebody to follow into a book about to open over this one: the page
+    /// opening takes it, and the one going lets its own follow go (A81).
+    var followingInto: UUID?
     /// Where each person present last said their reading line was (§4.2)
     /// — read by the follow's own loop, never by a view, so a report
     /// arriving redraws nothing.
@@ -216,6 +219,21 @@ final class AppModel {
     }
 
     // MARK: - Where the people you might follow are reading (§4.2)
+
+    /// The room's reading of the book somebody has open. A room can have
+    /// many books open at once, and theirs is not always the one you last
+    /// read. Nil when their phone says no place, or this one hasn't heard
+    /// of the book yet.
+    func reading(with person: PresentPerson, in room: Room) -> Reading? {
+        guard let there = person.position else { return nil }
+        return openReadings(in: room).first { $0.bookID == there.bookID }
+    }
+
+    /// They follow you: your scroll is already theirs.
+    func isWithMe(_ person: PresentPerson) -> Bool {
+        guard let me = me?.id else { return false }
+        return person.followingPersonID == me
+    }
 
     /// What this phone last heard about where someone is reading.
     func heard(from personID: UUID) -> HeardReading? {
@@ -2791,8 +2809,14 @@ final class AppModel {
         sayImReading()
     }
 
+    /// Another book has opened over this one, and speaks for you now.
+    func isUnderAnother(_ reading: Reading) -> Bool {
+        bookOnScreen.map { $0.id != reading.id } ?? false
+    }
+
     func bookDisappeared(_ reading: Reading) {
-        if bookOnScreen?.id == reading.id { bookOnScreen = nil }
+        guard !isUnderAnother(reading) else { return }
+        bookOnScreen = nil
         sayIveLeft()
     }
 

@@ -226,7 +226,11 @@ private struct OpenBook: View {
         model.state.positions.contains { $0.readingID == reading.id && $0.personID == model.me?.id }
     }
     private var here: PresentPerson? {
-        room.isPaused ? nil : model.presentPeople.first { $0.id != model.me?.id && !$0.isIdle }
+        room.isPaused ? nil : model.presentPeople.first {
+            $0.id != model.me?.id && !$0.isIdle
+                // In a book this phone can open, or not saying where.
+                && ($0.position == nil || model.reading(with: $0, in: room) != nil)
+        }
     }
 
     var body: some View {
@@ -271,12 +275,13 @@ private struct OpenBook: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Bookplate(title: action, tone: .cloth, dot: here.map { model.ribbonInk(of: $0.id, in: room).color }) {
-                    if let here {
-                        // Opened at their place and kept with them, as
-                        // tapping their face in the book does.
-                        model.followingPersonID = here.id
-                    }
-                    onOpen(reading, nil)
+                    guard let here else { return onOpen(reading, nil) }
+                    // Opened in their book, at their place, and kept with
+                    // them, as tapping their face in the book does. Unless
+                    // they are with you already: two pages each following
+                    // the other have nobody to go after.
+                    if !model.isWithMe(here) { model.followingPersonID = here.id }
+                    onOpen(model.reading(with: here, in: room) ?? reading, nil)
                 }
                 if let other = otherWay {
                     PlainPlate(title: other.title, tone: .cloth) { onOpen(reading, other.place) }
@@ -318,7 +323,12 @@ private struct OpenBook: View {
     /// Where the others are, in a line.
     private var whereTheyAre: String? {
         guard !room.isPaused else { return nil }
-        if let here { return Copy.isReadingNow(firstName(here.name)) }
+        if let here {
+            // Which book, too: the button goes to theirs, and the cloth it
+            // sits on is yours.
+            guard let there = here.position else { return Copy.isReadingNow(firstName(here.name)) }
+            return Copy.isReadingNow(firstName(here.name), there.chapterFormatted)
+        }
         let others = model.state.positions
             .filter { $0.readingID == reading.id && $0.personID != model.me?.id }
             .sorted { $0.updatedAt > $1.updatedAt }
@@ -336,7 +346,9 @@ private struct OpenBook: View {
     /// The other thing you might do: your own place, when the button goes
     /// to theirs, or the ribbon, when it is somewhere else.
     private var otherWay: (title: String, place: ReadingPlace?)? {
-        if here != nil {
+        if let here {
+            // They are with you: the button opens your place as it is.
+            if model.isWithMe(here), model.reading(with: here, in: room).map({ $0.id == reading.id }) ?? true { return nil }
             return (Copy.orOpenMyPlace("\(mine.chapter):\(mine.verse)"), nil)
         }
         guard let ribbon = model.ribbonWorthOffering(in: reading) else { return nil }

@@ -5472,6 +5472,26 @@ A80. **Taking turns reading aloud, split four ways (2026-12-new-look; the
         take turns. Alone, it listens.
       - **Swift alone**, with the rest of A77: `Turns.swift` joins its list.
 
+A81. **Following each other, where it could not work (the iPhone alone).**
+      The owner, with two phones on 0.7.0: *"we cant read together well"*,
+      *"like following"*. Read from the code, not yet seen on two phones:
+      - **Home's "Read with" opened your book, not theirs.** A room can have
+        many books open; the follow then waited for them to come to yours.
+        It opens theirs, and the line over it says which. A portrait tapped
+        on the page does the same.
+      - **Each following the other, neither page could lead.** Home follows
+        whoever is reading, so coming back to somebody already with you made
+        two followers, and the first scroll of either was pulled back by the
+        rubber band. Home no longer follows somebody who is with you, and
+        when it does happen the first to scroll leads, with no band (amends
+        §4.2).
+      - **A book opened over another took you out of the room.** The page
+        going withdrew you after the one coming had announced you, and ended
+        the server's word that you are reading. Only the last page says it.
+      What is left is how following feels: the page moves in steps on a guess,
+      so a short scroll moves nothing and a still reader's follower moves
+      alone. That is a change of design, and is the owner's to choose.
+
 ## iOS (phase four): the second pass
 
 Android took a design pass of its own (A18–A51) and the two platforms
