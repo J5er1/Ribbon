@@ -92,7 +92,7 @@ jobs:
           for scene in $(sed -n '/enum SampleScene/,/static var/p' ios/Ribbon/App/SampleRoom.swift | grep '^ *case' | sed 's/case//; s/,//g'); do
             SIMCTL_CHILD_RIBBON_SCENE=$scene xcrun simctl launch --terminate-running-process "$device" bible.ribbon.app > /dev/null || echo "::warning::$scene did not launch"
             # The reading page lands, then does what its scene asks.
-            case $scene in selecting|hebrew|hebrewWord|openNote|listening|laid|onePage) wait=9;; *) wait=4;; esac
+            case $scene in selecting|hebrew|hebrewWord|openNote|listening|laid) wait=9;; onePage) wait=15;; *) wait=4;; esac
             # An Intel Mac draws the simulator without a graphics card.
             [ "$(uname -m)" = x86_64 ] && wait=$((wait * 2))
             sleep $wait

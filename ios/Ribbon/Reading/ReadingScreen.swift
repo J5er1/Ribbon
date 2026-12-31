@@ -574,6 +574,7 @@ struct ReadingScreen: View {
                 guard let move else { return }
                 landingMove = nil
                 followState.movingUntil = Date().addingTimeInterval(3)
+                followState.flownAt = Date()
                 if case .mark = move.target {
                     // The verse's own move, inside its chapter: by the
                     // distance the page measures, on the scroll view itself
@@ -2355,6 +2356,8 @@ struct ReadingScreen: View {
         let state = followState
         let accounted = state.phase == .interacting || state.phase == .decelerating
             || state.phase == .tracking || Date() < state.movingUntil
+            // The proxy can say a move is done before the page is still.
+            || (state.phase == .animating && Date().timeIntervalSince(state.flownAt) < 3)
             || (landing.map { !$0.arrived } ?? false)
         guard model.followingPersonID != nil, !accounted, let quiet = state.quietOffset else {
             state.quietOffset = offset

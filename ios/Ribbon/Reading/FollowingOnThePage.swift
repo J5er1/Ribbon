@@ -151,6 +151,8 @@ final class FollowLoopState {
     var movingUntil = Date.distantPast
     /// The same, when the move is the follow's: the next can take over.
     var goingUntil = Date.distantPast
+    /// When a landing last asked for a move.
+    var flownAt = Date.distantPast
     /// Where the page was at the last scroll that was accounted for: a
     /// finger's, or ours. A scroll nobody accounts for — VoiceOver's, a
     /// keyboard's, a trackpad's — is measured from here.
