@@ -237,6 +237,7 @@ writeFileSync(
     <h1 class="invite-line" id="invite-line">Someone wants to read with you.</h1>
     <p class="sc invite-sub" id="room-name" hidden></p>
     <p class="sc invite-sub">Ribbon · read it together</p>
+    <p class="invite-body" id="asks-line" hidden></p>
     <div class="invite-action-group">
       <button type="button" class="btn-primary" id="join-btn">Join</button>
     </div>
@@ -279,6 +280,11 @@ writeFileSync(
   </form>
 
   <p class="step held sc" data-step="joining" hidden>joining</p>
+
+  <section class="step" data-step="asked" hidden>
+    <h1 class="invite-line">You've asked to join</h1>
+    <p class="invite-body" id="asked-line"></p>
+  </section>
 
   <section class="step" data-step="room" hidden>
     <h1 class="invite-line display-room" id="room-line"></h1>

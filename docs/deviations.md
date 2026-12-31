@@ -5324,6 +5324,154 @@ A75. **Cards the room writes (2026-10-cards; settles §16.4, amends §4.6).**
     question" over it in teal and the question written in, then the card
     open on a hairline and two answers by face.
 
+A76. **A mark lands while you are both reading (amends 20).** Owner: *"I'm
+    especially wondering if we can get live updates like from the database
+    when you highlight, so that way you don't have to reopen the book just
+    to get that."*
+
+    **What there was.** The room was meant to be live already (20): the
+    phone that made a mark told the others over its own socket, and each of
+    them pulled the whole room. Reading the code found four ways for that to
+    fail, and in each of them the mark waited for the next launch or
+    foreground. Which of them the owner met is not known: the live project's
+    logs do not go back to the last mark made.
+
+    - The news came from the writer's socket, so a line that was down, or
+      dead and not yet noticed, told nobody.
+    - A phone whose own line dropped and came back never asked what it had
+      missed.
+    - The server closes a channel when the token it was joined with runs
+      out, and nothing gave it a newer one, so a long reading could lose its
+      line part way through.
+    - A pull that had set out before a mark landed called itself complete
+      without it, and the merge took the mark off the page again.
+
+    **What there is.** The database says it. A trigger on `highlights` and
+    `notes` (`tell_the_room`,
+    `20261230070000_ribbon_a_mark_lands_live.sql`) sends `row_changed` on
+    the room's private channel as the row is written, edited or deleted. It
+    names the row and never says what is in it, so who may read a note is
+    still decided by the table's own policy, and nothing anybody wrote is
+    kept in `realtime.messages`. The phone asks for that row alone: one
+    request, where the whole-room pull is a dozen and waits 600 ms first. A
+    row asked for and not there has been taken back. The phone also pulls
+    the room each time its line opens, renews its token on an open line, and
+    tells each pull what landed or went after it set out (`LiveRows`, core).
+
+    `room_changed` is still sent and still heard, for the builds that know
+    nothing else and for what the triggers do not cover: cards, the ribbon,
+    the fire, who is in the room.
+
+    **iPhone only**, on the owner's word that Android is second to it for
+    now: `LiveRows` is in the Swift core alone, which departs from the rule
+    that both cores move together. Android ignores `row_changed` and hears
+    `room_changed` as before; a mark made on Android does reach an iPhone by
+    the new way.
+
+    The migration was run on a local Postgres with a stand-in for
+    `realtime.send`: each write sends once, a note sent again unchanged
+    sends nothing, a book taken off the shelf sends nothing for its rows,
+    and with Realtime missing the mark is still kept. Not seen on two
+    phones.
+
+A77. **What passes between people over the page (2026-12-new-look; the
+      iPhone alone).** The owner, asked what would make reading together
+      better: *"I think a physical ribbon you can place on the book too and I
+      like them all we just have to keep the ui clean"*, and later *"Build it
+      into the app"*, choosing the new look with all of the new features for
+      the first release. So: me too, a reply, and "talk later" on a mark or a
+      note; Catch up; an evening asked for; something to pray for; a Hebrew
+      or Greek word kept or given; listening together; a ribbon laid by hand;
+      a finished book's keepsake page.
+      - One table, `exchanges`, for all of it, append-only: a change of mind
+        is another row, and only its author ever adds or removes one.
+      - Nothing says who has not answered. Whoever asked for an evening is
+        never told of a "not tonight", and the sheet says so.
+      - Every control waits for the project to have the table, as the card
+        ones did (A75): on a phone signed in to a project without it, none of
+        them is drawn. Catch up, listening, the laid ribbon and the keepsake
+        need no table.
+      - Listening streams nothing. Each phone speaks its own version with the
+        phone's own voice; what travels is the verse whoever started it has
+        come to. Taking turns reading aloud is A80.
+      - A ribbon laid by hand is held on the phone that laid it. The room's
+        ribbon is still one per book, last placed wins (A30), so the others
+        see it until somebody closes the book somewhere else.
+      - A highlight can be any ink in a room of any size: *"users also like
+        being able to highlight in any color"*. This ends the one ink per
+        person of §4.5 for highlights; a person's ribbon still has one.
+      - The Hebrew and Greek voices are the phone's modern ones, and the
+        "Hear" button is only there when the phone has one.
+      - **Swift alone.** *"Android is officially a second-class app."* The
+        rule that a behaviour is ported to both cores, and What's new to both
+        phones, is set aside for this release; `Exchanges.swift`, the release
+        entry, `CopyNewLook.swift` and `CopyExchanges.swift` are the list to
+        carry across. Android ignores rows it does not know and is sent no
+        push for them.
+A78. **The iPhone's lines, as far apart as they were meant to be
+      (2026-12-new-look).** Line spacing is a number of ems (1.72 at Book),
+      and Android sets it so. The iPhone gave it to a paragraph style that
+      multiplies the face's own line, which in Literata is already 1.485
+      ems, so its page was set at two and a half. `naturalLineMultiple` and
+      `extraLeading` now divide the face's whole line out, in both cores; the
+      slider, its places and what it saves are as they were.
+
+A79. **Who a link lets in (2026-12-new-look).** The owner: "What's stopping
+      people from just stealing people's invite links?" Nothing was. A link
+      seated anyone who had it, up to twelve, for thirty days; nobody was
+      told, and nobody could be taken out. The owner said yes to mending it
+      for this release. So a room has a *door*, chosen when it is made by
+      saying who it is for.
+      - **One person** (`one`): the link seats the first to use it and is
+        spent. Once there are two, any further link asks. Every room from
+        before this has this door, so a couple joins as they always did.
+      - **A small group** (`ask`): the link asks, and anyone inside answers,
+        on the tile that already answers those who find a room (A72).
+      - **A youth group** (`leader`): the link asks, and only the leader sees
+        it, sees who is asking, and answers. Such a room can't be found.
+      Whoever has been in a room longest, or its leader, can take somebody
+      out, with what they left or without it. "Get a new link" ends the old
+      ones, and so does taking someone out or the sender's leaving. Joining, asking
+      and being let in are told on the lock screen with no switch, because
+      they are about who can read what you write, and the first is a row on
+      Together too, for a phone that says nothing on its lock screen.
+      The database holds all of it (`20261230230000`); `RoomDoor` in the core
+      says the same thing so that a screen can say it first. A group's link
+      does not leave the phone until the backend has heard its door. The same
+      migration closes a hole of its own: a room everybody had left could be
+      seen, and sat down in, by anyone signed in.
+      This departs from the book's S16, where a link always joins. An app from
+      before it still joins a couple; for a third person it says the invite
+      has expired. A leader who leaves leaves a room nobody can be let into:
+      handing it over is not built. iPhone, the web page and the Swift core
+      only, as A77 is; `RoomDoor`, its tests and `CopyInvites.swift` are the
+      list for Android.
+
+A80. **Taking turns reading aloud, split four ways (2026-12-new-look; the
+      iPhone alone).** The owner, of the prototype's one way, a verse each:
+      *"we actually read chapers and split them so the turn thing should have
+      multiple ways to"*. (A79 is the invite links'.)
+      - The chapter in parts, one each; a passage each; a verse each; a
+        chapter each. The sheet shows every one of them on the chapter that
+        is open, as a line in the readers' inks and in words ("You read 1 to
+        11, Maya 12 to 23"). The last way chosen is remembered.
+      - Parts are even by the length of the words, not the count of verses,
+        and move to a paragraph's start when one is near. A passage is a
+        paragraph or a stanza, short ones read together; it changes over by
+        about a thousand characters whether or not the text pauses.
+      - What is being read stays bright and the rest of the page steps back,
+        for listening too. The page goes to a turn's first verse when the
+        turn is passed.
+      - Whoever is reading passes. When they have not got it open on a phone
+        of their own, anybody can, so one phone between two people works.
+      - Nothing is kept: no table, no record of who read what. What travels
+        is the whole reading as it stands, on the room's own line, with a
+        number that goes up; the highest wins. It carries its own cuts, so
+        two versions whose paragraphs differ change over at the same verse.
+      - The foot bar's headphones became a speaker, which asks: listen, or
+        take turns. Alone, it listens.
+      - **Swift alone**, with the rest of A77: `Turns.swift` joins its list.
+
 ## iOS (phase four): the second pass
 
 Android took a design pass of its own (A18–A51) and the two platforms
@@ -6989,6 +7137,49 @@ I47. **The room's foot: the ribbon, your rooms and you, in reach (amends
     as it falls, and the room's ribbon swinging back out. Not seen: the question before a book goes on the shelf, an ember actually
     taken off, a real phone's tilt and shake, and the two new touches of
     the hand (a simulator has no haptics).
+
+I48. **The new look, "the open book" (2026-12-new-look).** The owner:
+      *"maybe need a new design language that actually allows us to have the
+      freedom to show things in a better way"*, keeping *"the logo name and
+      brand colors"* and the heading font. A book's own colour fills the top
+      of a screen, ribbons with the logo's tail hang from it, and the page
+      begins under the logo's wave.
+      - Four places at the foot: Home, Books, Saved, Together. This replaces
+        the room as the one permanent place (§6), and amends I45 to I47.
+      - Home opens the book touched last, where it opened the oldest.
+      - The choice of colour for a name went from Settings; the name takes
+        the ribbon's.
+      - Pulling at the fire on the room went with the room.
+      - The way out of the page is a chevron on the foot bar; the sweep up
+        from it, and the pull on the ribbon, work as they did.
+      - Tapping a highlight opens it, where a label used to come and go.
+      - People who already use Ribbon are shown round once, on a plain
+        launch, instead of What's new, and can see it again from Settings.
+      - The welcome photographs are licensed and the repository is public, so
+        they are never committed: a build fetches them from a private bucket
+        (`ios/ci_scripts/ci_post_clone.sh`). Without them the welcome stands
+        on its own colours.
+      - The original words open on a page of their own, one verse and
+        nothing else, where they were a panel over the page with the handles
+        live above it (amends A60 and A62). The line over the toolbar that
+        said the held word is gone: the toolbar has the verb. Owner:
+        *"opening the Hebrew should be the verse you highlight and show just
+        that verse that way you don't have a million other things"*.
+      - The book's stitched leather head, and the satin of its ribbon (I47),
+        are gone from the page: the ground, and your ribbon flat, in the
+        margin outside the notes' marks. Verse 1 has its number.
+      - A question comes up from the foot, on plates, where it was a card in
+        the middle (amends A35).
+      - Settings pages are lines on the page with a hairline under each, where
+        they were tiles of glass (amends I47); the way back is a round button
+        at the foot. The leather foot is gone. Nothing outside a picture of a
+        page is set smaller than sixteen points.
+      - The group's page hangs everyone's ribbon at its head, each going to
+        its person, and says its settings as lines instead of sentences.
+        Changing group is on Together, not here.
+      - The iPhone says *group* where it said *room*, since a room could be
+        a couple, a small group or a youth group. What's new's history keeps
+        its words, and the code keeps `Room`. Android still says room.
 
 ## Licensed translations (decided: API.Bible)
 

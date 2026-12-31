@@ -31,6 +31,8 @@ struct JoinFlow: View {
         /// this screen does not get its own.
         case signIn
         case joining
+        /// The link asks (A79), and they have been asked.
+        case asked
         case dead(String)   // expired, full, unreachable — the line to show
     }
 
@@ -51,45 +53,40 @@ struct JoinFlow: View {
     @FocusState private var nameFocused: Bool
 
     var body: some View {
-        VStack(spacing: 24) {
-            Spacer()
-            switch phase {
-            case .loading:
-                // A held beat, not a spinner. The preview answers fast or
-                // the dead line takes its place.
-                SmallCaps(Copy.wordmark, size: 12, color: Palette.muted.opacity(0.6))
-            case .preview:
-                previewStep
-            case .name:
-                nameStep
-            case .signIn:
-                signInStep
-            case .joining:
-                SmallCaps(Copy.joining, size: 12, color: Palette.muted)
-            case .dead(let line):
-                VStack(spacing: 18) {
-                    Text(line)
-                        .font(RibbonType.ui(17))
-                        .foregroundStyle(Palette.text)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 44)
-                    if let onStartInstead {
-                        QuietControl(title: Copy.startARoomInstead, action: onStartInstead)
-                    } else {
-                        // Presented over the room: a dead end still needs
-                        // its own way out, not only the swipe.
-                        QuietControl(title: wayOut) { dismiss() }
+        GeometryReader { outer in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    // Whoever is asking, and the place beside them that is
+                    // yours.
+                    HStack(alignment: .top, spacing: 8) {
+                        PersonRibbon(
+                            ink: .rose, letter: preview?.inviterName?.prefix(1).uppercased() ?? "",
+                            width: 76, length: outer.safeAreaInsets.top + 184)
+                        PersonRibbon(
+                            ink: .indigo, letter: asSomeoneElse || model.me == nil ? name.prefix(1).uppercased() : model.me?.monogram ?? "",
+                            width: 76, length: outer.safeAreaInsets.top + 132, delay: 0.08)
+                            .opacity(phase == .preview || phase == .loading ? 0.45 : 1)
                     }
+                    .frame(maxWidth: .infinity, alignment: .top)
+                    .frame(height: outer.safeAreaInsets.top + 208, alignment: .top)
+                    .cloth(PageInk.raised)
+                    step
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, PageInk.margin)
+                        .padding(.top, 28)
+                        .padding(.bottom, 24)
+                        .readableColumn()
                 }
             }
-            Spacer()
-            Spacer()
+            .ignoresSafeArea(edges: .top)
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
         }
         // Every step of the join gives way to the next by cross-fade —
         // including the dead end and "Joining", which used to cut in.
         .animation(RibbonMotion.settle, value: phase)
-        .frame(maxWidth: 420)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(RibbonMotion.arrive, value: preview?.inviterName)
         .room()
         .task { await loadPreview() }
         .onDisappear { wasSetDown = true }
@@ -97,45 +94,91 @@ struct JoinFlow: View {
 
     // MARK: Steps
 
+    @ViewBuilder
+    private var step: some View {
+        switch phase {
+        case .loading:
+            // A held beat, not a spinner. The preview answers fast or the
+            // dead line takes its place.
+            Color.clear.frame(height: 120)
+        case .preview:
+            previewStep
+        case .name:
+            nameStep
+        case .signIn:
+            signInStep
+        case .joining:
+            title(Copy.joining)
+        case .asked:
+            VStack(alignment: .leading, spacing: 0) {
+                title(Copy.youveAsked)
+                said(Copy.youveAskedBody(preview?.inviterName.flatMap { $0.isEmpty ? nil : firstName($0) }))
+                    .padding(.top, 8)
+                WayInButton(title: onStartInstead == nil ? Copy.done : Copy.readMeanwhile) {
+                    settled()
+                    onDone()
+                }
+                    .padding(.top, 28)
+            }
+        case .dead(let line):
+            VStack(alignment: .leading, spacing: 24) {
+                title(line)
+                if let onStartInstead {
+                    OutlinePlate(title: Copy.startARoomInstead, action: onStartInstead)
+                } else {
+                    // Presented over the room: a dead end still needs its
+                    // own way out, not only the swipe.
+                    OutlinePlate(title: wayOut) { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func title(_ words: String) -> some View {
+        Text(words)
+            .font(RibbonType.displayMedium(32))
+            .foregroundStyle(Palette.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func said(_ words: String) -> some View {
+        Text(words)
+            .font(RibbonType.ui(18))
+            .foregroundStyle(Palette.text.opacity(0.8))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     private var previewStep: some View {
-        VStack(spacing: 20) {
-            // The inviter's face is not on this phone yet; their monogram
-            // stands in, so the invitation is from a person and not a
-            // product.
-            if let inviter = preview?.inviterName, !inviter.isEmpty {
-                PortraitView(person: Person(name: inviter), ink: nil, size: 64)
-                    .accessibilityHidden(true)
-            }
-            Text(inviteLine)
-                .font(RibbonType.display(24))
-                .foregroundStyle(Palette.text)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 44)
-                .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 0) {
+            title(preview?.member == true ? Copy.alreadyInIt : inviteLine)
             if let roomName = preview?.roomName, !roomName.isEmpty {
-                SmallCaps(roomName, size: 13)
+                said(roomName).padding(.top, 6)
             }
-            WayInButton(title: Copy.join) { advanceFromPreview() }
-                .padding(.horizontal, 80)
-                .padding(.top, 8)
-            if let me = model.me, !asSomeoneElse {
+            if preview?.asks == true {
+                said(Copy.theyLetYouIn).padding(.top, 8)
+            }
+            WayInButton(title: wayIn) { advanceFromPreview() }
+                .padding(.top, 28)
+            if let me = model.me, !asSomeoneElse, preview?.member != true {
                 // Joining as the person this phone already is (A37): the
                 // name is stated and can be declined, never re-asked.
-                VStack(spacing: 6) {
-                    Text(Copy.joiningAs(me.name))
-                        .font(RibbonType.ui(14))
-                        .foregroundStyle(Palette.muted)
-                    QuietControl(title: Copy.joinAsSomeoneElse) {
-                        asSomeoneElse = true
-                        name = ""
-                        withAnimation(RibbonMotion.settle) { phase = .name }
-                    }
+                said(Copy.joiningAs(me.name)).padding(.top, 20)
+                QuietControl(title: Copy.joinAsSomeoneElse) {
+                    asSomeoneElse = true
+                    name = ""
+                    withAnimation(RibbonMotion.settle) { phase = .name }
                 }
             }
             if let onStartInstead {
                 QuietControl(title: Copy.startARoomInstead, action: onStartInstead)
             }
         }
+    }
+
+    private var wayIn: String {
+        if preview?.member == true { return Copy.openIt }
+        return preview?.asks == true ? Copy.askToJoin : Copy.join
     }
 
     private var inviteLine: String {
@@ -146,7 +189,8 @@ struct JoinFlow: View {
     }
 
     private var nameStep: some View {
-        VStack(spacing: 24) {
+        VStack(alignment: .leading, spacing: 20) {
+            title(Copy.yourName)
             PhotosPicker(selection: $portraitItem, matching: .images) {
                 ZStack {
                     if let portraitData, let image = UIImage(data: portraitData) {
@@ -157,15 +201,16 @@ struct JoinFlow: View {
                             .clipShape(Circle())
                     } else {
                         Circle()
-                            .fill(Palette.surface)
+                            .fill(PageInk.field)
                             .overlay(Circle().strokeBorder(Palette.rule, lineWidth: 1))
                             .frame(width: 96, height: 96)
-                        SmallCaps(Copy.addAPortrait, size: 11)
+                        Image(systemName: "camera").font(.system(size: 22)).foregroundStyle(PageInk.muted)
                     }
                 }
                 .animation(RibbonMotion.arrive, value: portraitData)
             }
             .buttonStyle(.pressable)
+            .accessibilityLabel(Copy.addAFace)
             .onChange(of: portraitItem) { _, item in
                 Task {
                     if let data = try? await item?.loadTransferable(type: Data.self) {
@@ -173,16 +218,9 @@ struct JoinFlow: View {
                     }
                 }
             }
-            Text(Copy.portraitReason)
-                .font(RibbonType.ui(15))
-                .foregroundStyle(Palette.muted)
-            CentredTextField(text: $name, prompt: Copy.yourName, submitLabel: .done, contentType: .name, focus: $nameFocused, onSubmit: advanceFromName)
-                .padding(.horizontal, 40)
-            WayInButton(title: Copy.thatsMe) { advanceFromName() }
-                .padding(.horizontal, 80)
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                .opacity(name.trimmingCharacters(in: .whitespaces).isEmpty ? 0.3 : 1)
-                .animation(RibbonMotion.arrive, value: name.trimmingCharacters(in: .whitespaces).isEmpty)
+            said(Copy.portraitReason)
+            NameField(name: $name, focused: $nameFocused, onSubmit: advanceFromName)
+            WayInButton(title: Copy.thatsMe, ready: !name.trimmingCharacters(in: .whitespaces).isEmpty) { advanceFromName() }
         }
         .onAppear { nameFocused = true }
     }
@@ -194,14 +232,10 @@ struct JoinFlow: View {
     /// email-and-code pair here would quietly mint a *different* kind of
     /// account from everyone else's, and the room would seat a stranger.
     private var signInStep: some View {
-        VStack(spacing: 20) {
-            Text(Copy.accountReason)
-                .font(RibbonType.ui(16))
-                .foregroundStyle(Palette.text)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 44)
+        VStack(alignment: .leading, spacing: 20) {
+            title(Copy.signIn)
+            said(Copy.accountReason)
             SignInInline(onSignedIn: { join() })
-                .padding(.horizontal, 24)
             if let onStartInstead {
                 // Never a step without a way out.
                 QuietControl(title: Copy.startARoomInstead, action: onStartInstead)
@@ -225,6 +259,9 @@ struct JoinFlow: View {
                         phase = .dead(Copy.inviteExpired)
                     } else if found.full {
                         phase = .dead(Copy.roomFullForJoiner)
+                    } else if found.asked == true {
+                        // Asked before, and nobody has answered yet.
+                        withAnimation(RibbonMotion.arrive) { phase = .asked }
                     } else {
                         withAnimation(RibbonMotion.arrive) { phase = .preview }
                     }
@@ -287,7 +324,12 @@ struct JoinFlow: View {
                 // link tapped while this join was in flight has already
                 // replaced it, and clearing that would throw away an invite
                 // nobody has answered yet.
-                if model.pendingInvite?.token == token { model.pendingInvite = nil }
+                guard let roomID else {
+                    // Still up: what it says next is what they came to hear.
+                    withAnimation(RibbonMotion.settle) { phase = .asked }
+                    return
+                }
+                settled()
                 guard !wasSetDown else { return }
                 model.switchRoom(to: roomID)
                 onDone()
@@ -301,6 +343,13 @@ struct JoinFlow: View {
                 phase = .dead(deadLine(for: error))
             }
         }
+    }
+
+    /// The invite is answered, and is not offered again. Presented over
+    /// the room, this is also what puts the sheet away, so an ask says it
+    /// only once it has been read.
+    private func settled() {
+        if model.pendingInvite?.token == token { model.pendingInvite = nil }
     }
 
     /// The database names what happened; the screen says it plainly.

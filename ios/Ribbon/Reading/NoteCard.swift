@@ -12,6 +12,8 @@ struct NoteCard: View {
     let authorInk: Ink
     var onTakeBack: () -> Void
     var onEdit: () -> Void
+    /// The way to answer it (A77). Nil where there is nobody to.
+    var onAnswer: (() -> Void)?
 
     @State private var player = VoicePlayer()
     @State private var transcriptShown = false
@@ -25,18 +27,29 @@ struct NoteCard: View {
                 PortraitView(
                     person: author, ink: authorInk, size: 22,
                     image: author.flatMap { model.portrait($0.id) })
-                SmallCaps(RibbonClock.phrase(for: note.createdAt), size: 12)
+                QuietLine(RibbonClock.phrase(for: note.createdAt))
                 Spacer()
             }
 
             switch note.kind {
             case .written:
                 Text(note.body ?? "")
-                    .font(RibbonType.ui(16))
+                    .font(RibbonType.ui(18))
                     .foregroundStyle(Palette.text)
                     .fixedSize(horizontal: false, vertical: true)
             case .voice:
                 voiceBody
+            }
+            if let onAnswer {
+                let said = model.state.exchanges.contains { $0.about == note.id && $0.kind == .reply }
+                Button(action: onAnswer) {
+                    Text(said ? Copy.seeReplies : Copy.replyTile)
+                        .font(RibbonType.uiMedium(16))
+                        .foregroundStyle(Palette.text)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressable)
             }
             // The verse in the author's own version used to be quoted
             // here, and went with A42, when a room read one version and
@@ -72,15 +85,15 @@ struct NoteCard: View {
 
             switch note.transcriptState {
             case .pending:
-                SmallCaps(Copy.transcriptComing, size: 12)
+                QuietLine(Copy.transcriptComing)
             case .failed:
                 HStack(spacing: 10) {
                     Text(Copy.noTranscript)
-                        .font(RibbonType.ui(14))
+                        .font(RibbonType.ui(16))
                         .foregroundStyle(Palette.muted)
                     Button { model.retryTranscript(note) } label: {
                         Text(Copy.tryAgain)
-                            .font(RibbonType.ui(14))
+                            .font(RibbonType.ui(16))
                             .foregroundStyle(Palette.text)
                             .frame(minHeight: 44)
                             .contentShape(Rectangle().inset(by: -8))
@@ -94,12 +107,12 @@ struct NoteCard: View {
                     } label: {
                         if transcriptShown {
                             Text(transcript)
-                                .font(RibbonType.ui(14))
+                                .font(RibbonType.ui(16))
                                 .foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .multilineTextAlignment(.leading)
                         } else {
-                            SmallCaps(Copy.transcript, size: 12)
+                            QuietLine(Copy.transcript)
                                 .frame(minHeight: 44)
                         }
                     }

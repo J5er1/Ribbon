@@ -27,6 +27,8 @@ enum PendingWrite: Codable, Hashable {
     case wouldOpen(membershipID: UUID)
     /// A room's line, by the room's id.
     case roomLine(roomID: UUID)
+    /// Something said over the page (A77), by its id.
+    case exchange(UUID)
 }
 
 /// A note this phone is still deleting: what the delete needs to know
@@ -69,6 +71,9 @@ struct AppState: Codable {
     /// pushed — it is about the build on this phone, not about the person,
     /// and a second phone with the same build has its own news to tell.
     var whatsNewSeen: String?
+    /// Whether this phone has been shown round the new look (I48), or never
+    /// needed to be. Per install, never pushed.
+    var hasSeenNewLook = false
     /// The tag of the portrait object each face on this device came from,
     /// so a conditional fetch can be told what it already has. Persisted:
     /// a relaunch must not re-download every face in the room.
@@ -119,13 +124,38 @@ struct AppState: Codable {
     /// What your name is written in, in your room's greeting (I47).
     var nameColour = NameColour.picture
 
+    /// What has passed between people over the page (A77).
+    var exchanges: [Exchange] = []
+    /// Ones taken back here that the backend still has.
+    var pendingExchangeDeletes: Set<UUID> = []
+    /// When you last caught up, room by room. A room with no entry starts
+    /// from the day this phone first knew of it, so nothing old is news.
+    var caughtUp: [UUID: Date] = [:]
+    /// Readings whose ribbon you laid yourself (A77), and where: closing
+    /// the book does not carry it on.
+    var laidRibbons: [UUID: VerseAddress] = [:]
+
+    /// Rooms whose door (A79) was chosen here and the backend has not heard
+    /// of. Until it has, no link into them leaves this phone.
+    var doorsNotYetSet: Set<UUID> = []
+    /// Rooms you have asked into by a link and are not in yet.
+    var waitingOn: Set<UUID> = []
+    /// Rooms you have been let into and not looked at yet.
+    var newlyIn: [UUID] = []
+    /// The people whose arrival you have looked at, by membership.
+    var arrivalsSeen: Set<UUID> = []
+    /// Asks this phone has already said something about, by `Knock.id`.
+    var asksTold: Set<String> = []
+
     enum CodingKeys: String, CodingKey {
         case me, people, rooms, memberships, readings, notes, highlights, quietDays, positions, ribbons, cards, invites, currentRoomID, settings, hasSeenMarginHint, hasPulledTheFire, hasAskedAboutNotifications, portraitETags, notifiedThrough, invitesNotYetPushed, invitesHandedOut
         case pendingRoomPushes, pendingNoteDeletes, pendingNotePushes, pendingHighlightDeletes, unsaid
         case pendingReadingDeletes
-        case whatsNewSeen
+        case whatsNewSeen, hasSeenNewLook
         case beingFound, blockedNames, closedRooms
         case nameColour
+        case exchanges, pendingExchangeDeletes, caughtUp, laidRibbons
+        case doorsNotYetSet, waitingOn, newlyIn, arrivalsSeen, asksTold
     }
 
     init() {}
@@ -152,6 +182,7 @@ struct AppState: Codable {
         // A file from before the screen existed has no such key, and nil is
         // exactly what it should read as: nothing told yet.
         whatsNewSeen = try container.decodeIfPresent(String.self, forKey: .whatsNewSeen)
+        hasSeenNewLook = try container.decodeIfPresent(Bool.self, forKey: .hasSeenNewLook) ?? false
         portraitETags = try container.decodeIfPresent([UUID: String].self, forKey: .portraitETags) ?? [:]
         notifiedThrough = try container.decodeIfPresent(Date.self, forKey: .notifiedThrough)
         invitesNotYetPushed = try container.decodeIfPresent(Set<UUID>.self, forKey: .invitesNotYetPushed) ?? []
@@ -166,6 +197,17 @@ struct AppState: Codable {
         blockedNames = try container.decodeIfPresent([UUID: String].self, forKey: .blockedNames) ?? [:]
         closedRooms = try container.decodeIfPresent([Room].self, forKey: .closedRooms) ?? []
         nameColour = (try? container.decodeIfPresent(NameColour.self, forKey: .nameColour)) ?? .picture
+        // One a later build wrote in a way this one cannot read costs these,
+        // which come back on the next pull, and never the file.
+        exchanges = (try? container.decodeIfPresent([Exchange].self, forKey: .exchanges)) ?? []
+        pendingExchangeDeletes = (try? container.decodeIfPresent(Set<UUID>.self, forKey: .pendingExchangeDeletes)) ?? []
+        caughtUp = (try? container.decodeIfPresent([UUID: Date].self, forKey: .caughtUp)) ?? [:]
+        laidRibbons = (try? container.decodeIfPresent([UUID: VerseAddress].self, forKey: .laidRibbons)) ?? [:]
+        doorsNotYetSet = (try? container.decodeIfPresent(Set<UUID>.self, forKey: .doorsNotYetSet)) ?? []
+        waitingOn = (try? container.decodeIfPresent(Set<UUID>.self, forKey: .waitingOn)) ?? []
+        newlyIn = (try? container.decodeIfPresent([UUID].self, forKey: .newlyIn)) ?? []
+        arrivalsSeen = (try? container.decodeIfPresent(Set<UUID>.self, forKey: .arrivalsSeen)) ?? []
+        asksTold = (try? container.decodeIfPresent(Set<String>.self, forKey: .asksTold)) ?? []
     }
 }
 
@@ -218,6 +260,7 @@ actor LocalStore {
         state.hasSeenMarginHint = saved("hasSeenMarginHint", false)
         state.hasPulledTheFire = saved("hasPulledTheFire", false)
         state.hasAskedAboutNotifications = saved("hasAskedAboutNotifications", false)
+        state.hasSeenNewLook = saved("hasSeenNewLook", false)
         state.whatsNewSeen = saved("whatsNewSeen", String?.none)
         state.invitesNotYetPushed = saved("invitesNotYetPushed", Set<UUID>())
         state.invitesHandedOut = saved("invitesHandedOut", Set<UUID>())

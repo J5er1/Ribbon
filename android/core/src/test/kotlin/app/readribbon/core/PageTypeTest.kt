@@ -255,7 +255,7 @@ class PageTypeTest {
         for (weight in listOf(350, 400, 470, 620)) {
             assertEquals(weight, PageType.faceWeight(weight, face = PageFaces.literata))
         }
-        assertEquals(1.72, PageType.naturalLineMultiple(1.72, face = PageFaces.literata))
+        assertEquals(1.72 / 1.485, PageType.naturalLineMultiple(1.72, face = PageFaces.literata), 1e-9)
     }
 
     // A file naming a face this build does not have, or none, is still set.
@@ -308,7 +308,7 @@ class PageTypeTest {
             for (m in PageType.lineHeightScale.values) {
                 val multiple = m.toDouble() / 100
                 val pitch = 19 * face.sizeMatch * face.naturalLine * PageType.naturalLineMultiple(multiple, face = face)
-                assertEquals(19 * 1.485 * multiple, pitch, 1e-9, "${face.id} at $m")
+                assertEquals(19 * multiple, pitch, 1e-9, "${face.id} at $m")
             }
         }
     }
@@ -320,7 +320,7 @@ class PageTypeTest {
         for (face in PageFaces.all) {
             val natural = 19 * face.sizeMatch * face.naturalLine
             assertEquals(
-                19 * 1.485 * 1.72, natural + PageType.extraLeading(size = 19.0, multiple = 1.72, face = face),
+                19 * 1.72, natural + PageType.extraLeading(size = 19.0, multiple = 1.72, face = face),
                 1e-9, face.id,
             )
         }

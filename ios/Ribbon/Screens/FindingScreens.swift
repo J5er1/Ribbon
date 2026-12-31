@@ -134,25 +134,25 @@ struct FoundRoomTile: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(foundRoomName(room))
-                        .font(RibbonType.ui(17))
+                        .font(RibbonType.uiMedium(18))
                         .foregroundStyle(Palette.text)
                     if let line = room.line {
                         Text(line)
-                            .font(RibbonType.ui(14))
-                            .foregroundStyle(Palette.muted)
+                            .font(RibbonType.ui(16))
+                            .foregroundStyle(PageInk.muted)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     HStack(spacing: 8) {
                         FoundFaces(faces: room.faces, size: 18)
                         if let id = room.bookID, let book = Bible.book(id: id) {
-                            SmallCaps(book.name, size: 11)
+                            Text(book.name).font(RibbonType.ui(16)).foregroundStyle(PageInk.muted)
                         }
                     }
                 }
                 Spacer()
                 if room.asked {
-                    SmallCaps(Copy.asked, size: 11)
+                    Text(Copy.asked).font(RibbonType.ui(16)).foregroundStyle(PageInk.muted)
                 }
                 if let state = room.fireState(at: Date()), let scale = room.fire?.scale {
                     CampfireGlyph(state: state, scale: scale, height: 22)
@@ -163,7 +163,7 @@ struct FoundRoomTile: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
             .contentShape(Rectangle())
-            .paper(.row)
+            .tile()
         }
         .buttonStyle(.pressable)
         .accessibilityElement(children: .combine)
@@ -191,7 +191,7 @@ struct FoundPersonTile: View {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: RibbonShape.rowHeight, alignment: .leading)
             .contentShape(Rectangle())
-            .paper(.row)
+            .tile()
         }
         .buttonStyle(.pressable)
         .accessibilityElement(children: .combine)
@@ -246,7 +246,7 @@ struct FoundRoomScreen: View {
             VStack(alignment: .leading, spacing: 28) {
                 switch phase {
                 case .loading:
-                    SmallCaps(Copy.wordmark, size: 12, color: Palette.muted.opacity(0.6))
+                    SmallCaps(Copy.wordmark, size: 12, color: PageInk.muted.opacity(0.6))
                         .padding(.horizontal, RibbonShape.textInset)
                 case .gone:
                     SettingNote(refusal ?? Copy.roomIsNotOpen)
@@ -297,8 +297,8 @@ struct FoundRoomScreen: View {
 
         if let refusal {
             Text(refusal)
-                .font(RibbonType.ui(14))
-                .foregroundStyle(Palette.muted)
+                .font(RibbonType.ui(16))
+                .foregroundStyle(PageInk.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, RibbonShape.textInset)
                 .transition(.opacity)
@@ -306,8 +306,8 @@ struct FoundRoomScreen: View {
 
         if reported {
             Text(Copy.reported)
-                .font(RibbonType.ui(14))
-                .foregroundStyle(Palette.muted)
+                .font(RibbonType.ui(16))
+                .foregroundStyle(PageInk.muted)
                 .padding(.horizontal, RibbonShape.textInset)
         } else {
             QuietControl(title: Copy.reportThisRoom) {
@@ -337,14 +337,12 @@ struct FoundRoomScreen: View {
                     text: $said, prompt: Copy.askLinePrompt, submitLabel: .send, centred: false,
                     focus: $saidFocused, onSubmit: { send(room) })
                 WayInButton(title: Copy.ask) { send(room) }
-                    .padding(.horizontal, 60)
                     .disabled(sending)
             }
             .onAppear { saidFocused = true }
             .transition(.opacity)
         } else {
             WayInButton(title: Copy.askToJoin) { composing = true }
-                .padding(.horizontal, 60)
                 .transition(.opacity)
         }
     }
@@ -444,8 +442,8 @@ struct FoundPersonScreen: View {
 
                 if let line {
                     Text(line)
-                        .font(RibbonType.ui(14))
-                        .foregroundStyle(Palette.muted)
+                        .font(RibbonType.ui(16))
+                        .foregroundStyle(PageInk.muted)
                         .padding(.horizontal, RibbonShape.textInset)
                         .transition(.opacity)
                 }

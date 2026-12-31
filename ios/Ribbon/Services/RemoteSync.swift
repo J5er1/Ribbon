@@ -19,6 +19,13 @@ struct InvitePreview: Decodable {
     var roomName: String?
     var expired: Bool
     var full: Bool
+    /// Whether using it asks rather than joins (A79). Nil, as each of these
+    /// is, from a project without `invite_details`.
+    var asks: Bool?
+    /// You have asked already, and nobody has answered.
+    var asked: Bool?
+    /// You are in it.
+    var member: Bool?
 }
 
 /// The complete graph of rooms and reading content, as pulled from the backend.
@@ -46,6 +53,8 @@ struct RoomGraph {
     /// backend holds, or a query failed on the way. Local rows are pruned
     /// against a complete answer only (ledger A36): an empty list from a
     /// failed fetch is not "everything was deleted".
+    var exchanges: [RemoteSync.ExchangeRow] = []
+    var exchangesComplete = false
     var notesComplete = false
     var highlightsComplete = false
 }
@@ -201,21 +210,93 @@ final class RemoteSync {
     // MARK: - Invites and joining (S16)
 
     func invitePreview(token: UUID) async throws -> InvitePreview? {
+        let body = ["invite_token": token.uuidString.lowercased()]
+        do {
+            // Signed in, it can also say that you are in it, or have asked.
+            var data: Data?
+            if isSignedIn {
+                data = try? await withAuthRetry { try await self.client.rpc("invite_details", body: body) }
+            }
+            if data == nil { data = try await client.rpcAnon("invite_details", body: body) }
+            guard let data, String(decoding: data, as: UTF8.self) != "null" else { return nil }
+            return try SupabaseClient.decoder.decode(InvitePreview.self, from: data)
+        } catch SupabaseError.http(404, _) {
+            // A project from before A79.
+        }
         let data = try await client.rpcAnon(
             "invite_preview", body: ["invite_token": token.uuidString.lowercased()])
         let rows = try SupabaseClient.decoder.decode([InvitePreview].self, from: data)
         return rows.first
     }
 
-    /// Joins the invite's room; returns its id. The database enforces
-    /// expiry and the six-person ceiling.
-    func acceptInvite(token: UUID) async throws -> UUID {
-        let data = try await withAuthRetry {
-            try await self.client.rpc(
-                "accept_invite", body: ["invite_token": token.uuidString.lowercased()])
-        }
-        return try JSONDecoder().decode(UUID.self, from: data)
+    /// What using a link came to: the room, and whether you are in it or
+    /// have asked to be.
+    struct UsedInvite: Decodable {
+        var roomId: UUID
+        var joined: Bool
     }
+
+    /// Joins the invite's room, or asks into it (A79). The database decides
+    /// which, and enforces expiry and the ceiling.
+    func useInvite(token: UUID) async throws -> UsedInvite {
+        let body = ["invite_token": token.uuidString.lowercased()]
+        do {
+            let data = try await withAuthRetry { try await self.client.rpc("use_invite", body: body) }
+            return try SupabaseClient.decoder.decode(UsedInvite.self, from: data)
+        } catch SupabaseError.http(404, _) {
+            // A project from before A79, where every link joins.
+            let data = try await withAuthRetry { try await self.client.rpc("accept_invite", body: body) }
+            return UsedInvite(roomId: try JSONDecoder().decode(UUID.self, from: data), joined: true)
+        }
+    }
+
+    // MARK: - Who a link lets in (A79)
+
+    /// How a room's link lets people in. Its keeper's to say.
+    func setDoor(_ door: RoomDoor, of room: UUID) async throws {
+        _ = try await withAuthRetry {
+            try await self.client.rpc(
+                "set_door", body: ["target_room": room.uuidString.lowercased(), "new_door": door.rawValue])
+        }
+    }
+
+    /// Ends every link into the room. The next one is minted here, as ever.
+    func endLinks(into room: UUID) async throws {
+        _ = try await withAuthRetry {
+            try await self.client.rpc("renew_invite", body: ["target_room": room.uuidString.lowercased()])
+        }
+    }
+
+    /// Takes someone out of the room, and what they left there if asked.
+    /// Its links end with it.
+    func remove(person: UUID, from room: UUID, andWhatTheyLeft: Bool) async throws {
+        let body = try JSONSerialization.data(withJSONObject: [
+            "target_room": room.uuidString.lowercased(),
+            "person": person.uuidString.lowercased(),
+            "and_what_they_left": andWhatTheyLeft,
+        ] as [String: Any])
+        _ = try await withAuthRetry { try await self.client.rpc("remove_from_room", json: body) }
+    }
+
+    /// Whether the project knows about doors, asked the way the other new
+    /// ones are: a control is never there before it works.
+    func doorsAreThere() async -> Bool? {
+        guard userID != nil else { return nil }
+        do {
+            _ = try await withAuthRetry {
+                try await self.client.select(
+                    [DoorRow].self, from: "rooms",
+                    query: [URLQueryItem(name: "select", value: "door"), URLQueryItem(name: "limit", value: "1")])
+            }
+            return true
+        } catch SupabaseError.http(let status, _) where (400..<500).contains(status) {
+            return false
+        } catch {
+            return nil
+        }
+    }
+
+    private struct DoorRow: Decodable { var door: String }
 
     // MARK: - Push notifications (S19)
 
@@ -234,6 +315,7 @@ final class RemoteSync {
                 "cardsOpen": room.cardsOpen,
                 "inTheBook": room.whenTheyOpenTheBook,
                 "thinkingOfYou": room.thinkingOfYou,
+                "readTonight": room.readTonight,
             ]
         }
         var arguments: [String: Any] = [
@@ -623,6 +705,40 @@ final class RemoteSync {
         }
     }
 
+    // MARK: - What passes between people (A77)
+
+    func push(exchange: Exchange) async throws {
+        try await withAuthRetry {
+            try await self.client.insert(
+                into: "exchanges", rows: [ExchangeRow(exchange)], ignoringDuplicates: true)
+        }
+    }
+
+    func deleteExchange(id: UUID) async throws {
+        try await withAuthRetry {
+            try await self.client.delete(
+                from: "exchanges",
+                query: [URLQueryItem(name: "id", value: "eq.\(id.uuidString.lowercased())")])
+        }
+    }
+
+    /// Whether the project has the table, asked the way the other new ones
+    /// are: a control is never there before it works.
+    func exchangesAreThere() async -> Bool? {
+        guard userID != nil else { return nil }
+        do {
+            _ = try await withAuthRetry {
+                try await self.client.select(
+                    [ExchangeRow].self, from: "exchanges", query: [URLQueryItem(name: "limit", value: "1")])
+            }
+            return true
+        } catch SupabaseError.http(let status, _) where (400..<500).contains(status) {
+            return false
+        } catch {
+            return nil
+        }
+    }
+
     /// The room's own question (A75), asked. False when someone in the room
     /// asked one at this chapter first: there is one of the room's at a
     /// time, and the server keeps it so.
@@ -937,6 +1053,12 @@ final class RemoteSync {
                         value: "in.(\(roomIDs.map { $0.uuidString.lowercased() }.joined(separator: ",")))"),
                 ])
         }) ?? []
+        // New (A77): a project without the table answers nothing, and the
+        // rest of the pull is what it always was.
+        if let exchanges = try? await selectAll(ExchangeRow.self, from: "exchanges", where: "room_id", in: roomIDs) {
+            graph.exchanges = exchanges
+            graph.exchangesComplete = true
+        }
         let readingIDs = graph.readings.map(\.id)
         if readingIDs.isEmpty {
             graph.notesComplete = true
@@ -978,6 +1100,19 @@ final class RemoteSync {
             }
         }
         return graph
+    }
+
+    /// The marks with these ids (A76). One that is not in the answer is not
+    /// there any more, or is not yours to see.
+    func highlights(ids: Set<UUID>) async throws -> [HighlightRow] {
+        guard !ids.isEmpty else { return [] }
+        return try await selectAll(HighlightRow.self, from: "highlights", where: "id", in: ids)
+    }
+
+    /// The notes with these ids, on the same terms.
+    func notes(ids: Set<UUID>) async throws -> [NoteRow] {
+        guard !ids.isEmpty else { return [] }
+        return try await selectAll(NoteRow.self, from: "notes", where: "id", in: ids)
     }
 
     /// Every row of `table` whose `column` is one of `ids`, every page of it
@@ -1219,6 +1354,10 @@ final class RemoteSync {
         /// When the room closed (A73). Read, never sent: only `close_room`
         /// closes a room.
         var closedAt: Date? = nil
+        /// How its link lets people in, and who leads it (A79). Read, never
+        /// sent: see `setDoor(_:of:)`.
+        var door: String? = nil
+        var leaderId: UUID? = nil
     }
 
     struct MembershipRow: Codable {
@@ -1320,6 +1459,55 @@ final class RemoteSync {
         var startWords: [Int]?
         var endWords: [Int]?
         var wordsSource: String?
+    }
+
+    /// Something said over the page (A77). A nil column is left out of the
+    /// row, and the server's is null.
+    struct ExchangeRow: Codable {
+        var id: UUID
+        var roomId: UUID
+        var readingId: UUID?
+        var kind: String
+        var about: UUID?
+        var personId: UUID
+        var toId: UUID?
+        var bookId: String?
+        var chapter: Int?
+        var verse: Int?
+        var body: String?
+        var word: GivenWord?
+        var at: Date?
+        var createdAt: Date
+
+        init(_ exchange: Exchange) {
+            id = exchange.id
+            roomId = exchange.roomID
+            readingId = exchange.readingID
+            kind = exchange.kind.rawValue
+            about = exchange.about
+            personId = exchange.personID
+            toId = exchange.toID
+            bookId = exchange.verse?.bookID
+            chapter = exchange.verse?.chapter
+            verse = exchange.verse?.verse
+            body = exchange.body
+            word = exchange.word
+            at = exchange.at
+            createdAt = exchange.createdAt
+        }
+
+        /// Nil for a kind a later build added: this one leaves it be.
+        var exchange: Exchange? {
+            guard let kind = ExchangeKind(rawValue: kind) else { return nil }
+            var place: VerseAddress?
+            if let bookId, let chapter, let verse {
+                place = VerseAddress(bookID: bookId, chapter: chapter, verse: verse)
+            }
+            return Exchange(
+                id: id, roomID: roomId, readingID: readingId, kind: kind, about: about,
+                personID: personId, toID: toId, verse: place, body: body, word: word, at: at,
+                createdAt: createdAt)
+        }
     }
 
     struct RibbonRow: Codable {

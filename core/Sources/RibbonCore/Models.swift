@@ -71,8 +71,11 @@ public struct Room: Codable, Hashable, Identifiable, Sendable {
     /// quiet for thirty days and one person asked. Nil while it is open. A
     /// closed room keeps everything, and its shelf can be kept as a file.
     public var closedAt: Date?
+    /// How its link lets people in, and who leads it if anyone does (A79).
+    public var door: RoomDoor
+    public var leaderID: UUID?
 
-    public init(id: UUID = UUID(), name: String? = nil, createdAt: Date, isPaused: Bool = false, translation: TranslationID = .bsb, line: String? = nil, closedAt: Date? = nil) {
+    public init(id: UUID = UUID(), name: String? = nil, createdAt: Date, isPaused: Bool = false, translation: TranslationID = .bsb, line: String? = nil, closedAt: Date? = nil, door: RoomDoor = .one, leaderID: UUID? = nil) {
         self.id = id
         self.name = name
         self.createdAt = createdAt
@@ -80,9 +83,11 @@ public struct Room: Codable, Hashable, Identifiable, Sendable {
         self.translation = translation
         self.line = line
         self.closedAt = closedAt
+        self.door = door
+        self.leaderID = leaderID
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, createdAt, isPaused, translation, line, closedAt }
+    enum CodingKeys: String, CodingKey { case id, name, createdAt, isPaused, translation, line, closedAt, door, leaderID }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -94,6 +99,8 @@ public struct Room: Codable, Hashable, Identifiable, Sendable {
         translation = try c.decodeIfPresent(TranslationID.self, forKey: .translation) ?? .bsb
         line = try c.decodeIfPresent(String.self, forKey: .line)
         closedAt = try c.decodeIfPresent(Date.self, forKey: .closedAt)
+        door = (try? c.decodeIfPresent(RoomDoor.self, forKey: .door)) ?? .one
+        leaderID = try c.decodeIfPresent(UUID.self, forKey: .leaderID)
     }
 }
 

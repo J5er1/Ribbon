@@ -87,10 +87,30 @@ final class AppModel {
     /// so the page can say again where it is.
     private(set) var channelOpens = 0
 
+    /// A light cloth is under the clock (I48), so the clock is drawn dark.
+    var clothUnderClock = false
+    /// What a page over all of it (the way in, the round, catching up) has
+    /// under the clock, while it is up.
+    var clockOver: Bool?
+    /// A book asked for from a page pushed over the four places: the root
+    /// opens it, and the pages go from under it.
+    var pendingBook: Reading?
+    /// The licensed chapters quoted in Saved, once read off the disk.
+    @ObservationIgnored var quotedChapters: [String: ScriptureChapter] = [:]
+
     /// Portraits cache (person id → image).
     private var portraits: [UUID: UIImage] = [:]
     /// Each portrait's colour, worked out once per image (I47).
     @ObservationIgnored private var portraitTints: [UUID: (image: ObjectIdentifier, tint: Color)] = [:]
+
+#if DEBUG
+    /// Somebody in the book, for a picture of the app (`SampleRoom`).
+    func pretend(present people: [PresentPerson]) {
+        presentPeople = people
+        pretending = true
+    }
+    private var pretending = false
+#endif
 
     init(state: AppState, store: LocalStore, presence: PresenceService) {
         self.state = state
@@ -180,6 +200,12 @@ final class AppModel {
                     self.thinkingOfYouArrived(fromName)
                 case .roomChanged(let roomID):
                     self.roomChangedRemotely(roomID)
+                case .rowChanged(let roomID, let change):
+                    self.rowChangedRemotely(change, in: roomID)
+                case .listening(let personID, let place):
+                    self.listeningHeard[personID] = place.map { (at: $0, said: Date()) }
+                case .turns(let personID, let turns):
+                    self.turnsHeard[personID] = turns.map { (turns: $0, said: Date()) }
                 case .reading(let personID, let source, let book, let report, let translation, let word, let wordsSource):
                     self.heardReading(
                         personID, source: source, book: book, report: report,
@@ -236,7 +262,64 @@ final class AppModel {
     /// their line (Law 3): a quiet follower follows at presence's
     /// precision — the line of someone another follower is keeping sent,
     /// while it keeps coming, and their presence once it stops.
+    /// Whose book is being read aloud, and the verse it has come to (A77).
+    private(set) var listeningHeard: [UUID: (at: VerseAddress, said: Date)] = [:]
+
+    /// Somebody listening to this book now, that you could listen with.
+    func listening(to bookID: String) -> (person: UUID, at: VerseAddress)? {
+        listeningHeard
+            .filter { $0.value.at.bookID == bookID && Date().timeIntervalSince($0.value.said) < 90 }
+            .max { $0.value.said < $1.value.said }
+            .map { (person: $0.key, at: $0.value.at) }
+    }
+
+    /// Yours has come to a verse, or stopped. Reading quietly says nothing.
+    func sayListening(at verse: VerseAddress?) {
+        guard !readingQuietly else { return }
+        Task { await presence.sendListening(at: verse) }
+    }
+
+    /// The chapters being read in turns on other phones, as each last said
+    /// (A80). A phone in one says it again every twenty seconds.
+    private(set) var turnsHeard: [UUID: (turns: ReadingTurns, said: Date)] = [:]
+
+    private func freshTurns() -> [UUID: ReadingTurns] {
+        turnsHeard.filter { Date().timeIntervalSince($0.value.said) < 60 }.mapValues { $0.turns }
+    }
+
+    /// Whoever has this same reading open on a phone of their own.
+    func inTurns(_ id: UUID) -> Set<UUID> {
+        Set(freshTurns().filter { $0.value.id == id }.keys)
+    }
+
+    /// A reading in turns that somebody has you down for.
+    func turnsOffered(in bookID: String) -> (person: UUID, turns: ReadingTurns)? {
+        guard let me = me?.id else { return nil }
+        return freshTurns()
+            .filter { $0.value.bookID == bookID && $0.value.people.contains(me) }
+            .max { $0.value.step < $1.value.step }
+            .map { (person: $0.key, turns: $0.value) }
+    }
+
+    /// What yours should give way to: the same reading further on, or, while
+    /// nobody has joined yours, the one somebody else started just as you did.
+    func turns(after mine: ReadingTurns) -> ReadingTurns? {
+        let alone = inTurns(mine.id).isEmpty
+        return freshTurns().values
+            .filter { mine.yields(to: $0) && $0.bookID == mine.bookID }
+            .filter { $0.id == mine.id || (alone && Set($0.people) == Set(mine.people)) }
+            .max { $0.step < $1.step }
+    }
+
+    /// Yours has changed, or you have left it. Reading quietly says nothing.
+    func sayTurns(_ turns: ReadingTurns?) {
+        guard !readingQuietly else { return }
+        Task { await presence.sendTurns(turns) }
+    }
+
     private func heardPresence(_ people: [PresentPerson]) {
+        listeningHeard = listeningHeard.filter { heard in people.contains { $0.id == heard.key } }
+        turnsHeard = turnsHeard.filter { heard in people.contains { $0.id == heard.key } }
         let here = Set(people.map(\.id))
         readingHeard = readingHeard.filter { here.contains($0.key) }
         let now = Date()
@@ -343,6 +426,82 @@ final class AppModel {
             self.catchUpTask = nil
             await self.refreshFromRemote()
         }
+    }
+
+    // MARK: A mark or a note, the moment it is written (A76)
+
+    /// What has landed or gone since each pull set out, so that a pull
+    /// answering with the room as it was cannot undo it.
+    @ObservationIgnored private var liveRows = LiveRows()
+    /// Rows the database has named and this phone has not asked for yet.
+    @ObservationIgnored private var rowsToAskFor: Set<RowChange> = []
+    @ObservationIgnored private var rowTask: Task<Void, Never>?
+
+    /// One row, asked for by itself. The whole-room pull is a dozen requests
+    /// one after another; this is one, so a mark is on the page about as
+    /// soon as it is made.
+    private func rowChangedRemotely(_ change: RowChange, in roomID: UUID) {
+        guard roomID == currentRoom?.id else { return }
+        let held = switch change.table {
+        case .highlights: state.highlights.contains { $0.id == change.row }
+        case .notes: state.notes.contains { $0.id == change.row }
+        }
+        guard change.isNews(held: held, busy: rowTask != nil) else { return }
+        rowsToAskFor.insert(change)
+        guard rowTask == nil else { return }
+        rowTask = Task { [weak self] in
+            // Whatever is named while one ask is out goes in the next.
+            while let self, !self.rowsToAskFor.isEmpty {
+                let asking = self.rowsToAskFor
+                self.rowsToAskFor = []
+                await self.askFor(asking, in: roomID)
+            }
+            self?.rowTask = nil
+        }
+    }
+
+    private func askFor(_ changes: Set<RowChange>, in roomID: UUID) async {
+        guard let remote, remote.isSignedIn else { return }
+        let markIDs = Set(changes.filter { $0.table == .highlights }.map(\.row))
+        let noteIDs = Set(changes.filter { $0.table == .notes }.map(\.row))
+        guard let marks = try? await remote.highlights(ids: markIDs),
+              let notes = try? await remote.notes(ids: noteIDs)
+        else {
+            // The network would not say. The whole-room pull asks again.
+            roomChangedRemotely(roomID)
+            return
+        }
+        // A row in a book this phone has not heard of yet comes with the
+        // book, in the whole-room pull.
+        let books = Set(state.readings.map(\.id))
+        if marks.contains(where: { !books.contains($0.readingId) })
+            || notes.contains(where: { !books.contains($0.readingId) }) {
+            roomChangedRemotely(roomID)
+        }
+        let before = state
+        for row in marks where books.contains(row.readingId) && !pendingHighlightDeletes.contains(row.id) {
+            liveRows.landed(row.id)
+            land(row)
+        }
+        for row in notes where books.contains(row.readingId) && pendingNoteDeletes[row.id] == nil {
+            liveRows.landed(row.id)
+            land(row)
+        }
+        // Asked for and not there: taken back.
+        let marksGone = markIDs.subtracting(marks.map(\.id)).subtracting(pendingHighlightPushes)
+        let stillGoingUp = pendingNotePushes
+        let notesGone = noteIDs.subtracting(notes.map(\.id)).subtracting(stillGoingUp)
+        marksGone.union(notesGone).forEach { liveRows.gone($0) }
+        state.highlights.removeAll { marksGone.contains($0.id) }
+        forgetNotes(state.notes.filter { notesGone.contains($0.id) && !$0.isPending })
+        // Told here, because the pull that follows will find these already
+        // on the phone and take them for old news.
+        let arrived = arrivals(before: before, after: state)
+        if state.notifiedThrough != nil {
+            state.notifiedThrough = Self.newestRow(in: state) ?? state.notifiedThrough
+        }
+        persist()
+        announce(arrived)
     }
 
     /// Open — or move — the room's channel. Safe to call whenever the room,
@@ -526,6 +685,34 @@ final class AppModel {
         members(of: room).count >= 3
     }
 
+    /// The colour of somebody's ribbon in a room (I48). Their ink, where
+    /// they have one; and where they have not picked, one of the inks nobody
+    /// here has, given out in the order people joined, so that every phone
+    /// in the room gives them the same.
+    func ribbonInk(of personID: UUID, in room: Room) -> Ink {
+        let members = members(of: room)
+        if let picked = members.first(where: { $0.personID == personID })?.ink { return picked }
+        var left = [Ink.indigo, .rose, .jade, .ochre, .iris, .clay, .teal, .plum, .sky, .moss, .crimson, .bronze]
+        left.removeAll { ink in members.contains { $0.ink == ink } }
+        for member in members where member.ink == nil {
+            guard !left.isEmpty else { break }
+            let ink = left.removeFirst()
+            if member.personID == personID { return ink }
+        }
+        return .indigo
+    }
+
+    /// A room, said as a person would say it (I48): "You and Maya", its own
+    /// name when it has one, and, for a room nobody has joined yet, only
+    /// what it is.
+    func spokenName(of room: Room) -> String {
+        if let name = room.name, !name.isEmpty { return name }
+        let others = members(of: room)
+            .filter { $0.personID != state.me?.id }
+            .compactMap { person($0.personID).map { firstName($0.name) } }
+        return others.isEmpty ? Copy.yourReading : Copy.youAnd(others)
+    }
+
     /// The display name of a room: its own, or the members' first names.
     func displayName(of room: Room) -> String {
         if let name = room.name, !name.isEmpty { return name }
@@ -591,6 +778,7 @@ final class AppModel {
 
     func switchRoom(to roomID: UUID) {
         state.currentRoomID = roomID
+        state.newlyIn.removeAll { $0 == roomID }
         followingPersonID = nil
         presentPeople = []
         forgetWhereTheyRead()
@@ -622,6 +810,9 @@ final class AppModel {
         if let membership = myMembership(in: room) {
             try await remote.push(membership: membership)
         }
+        // The door before the link (A79): a group's link that arrived first
+        // would seat whoever used it.
+        try await sayDoor(of: room.id, on: remote)
         // Only ever my own. `invites_update` is the creator's, so pushing a
         // link somebody else minted is a 403 — and pointless besides: it is
         // here because the pull brought it back from the row it already has.
@@ -751,6 +942,7 @@ final class AppModel {
         pushing { [weak self] in
             guard let self else { return }
             if (try? await self.perform(write, on: remote)) != nil {
+                if case .highlight(let id) = write { self.liveRows.landed(id) }
                 self.unsaid.removeValue(forKey: key)
             }
         }
@@ -781,6 +973,9 @@ final class AppModel {
         case .wouldOpen(let membershipID):
             guard let membership = state.memberships.first(where: { $0.id == membershipID }) else { return }
             try await remote.push(wouldOpen: membership.wouldOpen, membership: membership)
+        case .exchange(let id):
+            guard let exchange = state.exchanges.first(where: { $0.id == id }) else { return }
+            try await remote.push(exchange: exchange)
         case .roomLine(let roomID):
             guard let room = state.rooms.first(where: { $0.id == roomID }) else { return }
             try await remote.push(roomLine: room.line, room: room)
@@ -896,9 +1091,30 @@ final class AppModel {
 
     // MARK: - Readings and the fire
 
-    /// The room's one open reading.
+    /// The room's open reading: of the books it has begun and not finished,
+    /// the one last begun, or the one you last read in, whichever is later
+    /// (I48). It was the first ever begun, so a second book started beside
+    /// it was read once and never seen again.
     func openReading(in room: Room) -> Reading? {
-        state.readings.first { $0.roomID == room.id && !$0.isFinished }
+        openReadings(in: room).first
+    }
+
+    /// Every book the room has begun and not finished, the latest first.
+    func openReadings(in room: Room) -> [Reading] {
+        func touched(_ reading: Reading) -> Date {
+            let read = state.positions
+                .first { $0.readingID == reading.id && $0.personID == state.me?.id }?.updatedAt
+            return max(reading.startedAt, read ?? .distantPast)
+        }
+        return state.readings
+            .filter { $0.roomID == room.id && !$0.isFinished }
+            .sorted { touched($0) > touched($1) }
+    }
+
+    /// The room's reading of a book, begun if it has not been: a book the
+    /// room already has open is the same reading, never a second one.
+    func reading(of bookID: String, in room: Room) -> Reading {
+        openReadings(in: room).first { $0.bookID == bookID } ?? startReading(bookID: bookID, in: room)
     }
 
     /// The shelf: every finished reading, oldest first (S10).
@@ -1006,8 +1222,10 @@ final class AppModel {
 
     /// Closing the book leaves the ribbon where you were. One per reading,
     /// last placed wins; placing it where it already is says nothing.
-    func leaveTheRibbon(in reading: Reading, at address: VerseAddress) {
+    /// One you laid by hand stays where you laid it (A77).
+    func leaveTheRibbon(in reading: Reading, at address: VerseAddress, byHand: Bool = false) {
         guard let me = state.me, !reading.isFinished else { return }
+        if !byHand, laidRibbon(in: reading) != nil { return }
         let placed = Ribbon(readingID: reading.id, personID: me.id, chapter: address.chapter, verse: address.verse, placedAt: Date())
         if let existing = ribbon(in: reading),
            existing.chapter == placed.chapter, existing.verse == placed.verse, existing.personID == placed.personID {
@@ -1024,7 +1242,12 @@ final class AppModel {
     /// The ribbon, if it is somewhere other than where you are. Offered,
     /// never applied; and never in the same sentence as your own place.
     func ribbonWorthOffering(in reading: Reading) -> Ribbon? {
-        guard !reading.isFinished, let ribbon = ribbon(in: reading) else { return nil }
+        guard !reading.isFinished else { return nil }
+        // Yours, laid by hand, comes before wherever anybody has carried it.
+        let laid = laidRibbon(in: reading).flatMap { at in
+            state.me.map { Ribbon(readingID: reading.id, personID: $0.id, chapter: at.chapter, verse: at.verse, placedAt: .now) }
+        }
+        guard let ribbon = laid ?? ribbon(in: reading) else { return nil }
         let mine = myPosition(in: reading)
         if ribbon.chapter == mine.chapter && ribbon.verse == mine.verse { return nil }
         return ribbon
@@ -1074,6 +1297,8 @@ final class AppModel {
 
     /// Everything this phone holds for some readings, gone.
     private func forget(readings ids: Set<UUID>) {
+        state.exchanges.removeAll { $0.readingID.map(ids.contains) == true }
+        for id in ids { state.laidRibbons[id] = nil }
         state.readings.removeAll { ids.contains($0.id) }
         state.notes.removeAll { ids.contains($0.readingID) }
         state.highlights.removeAll { ids.contains($0.readingID) }
@@ -1140,7 +1365,7 @@ final class AppModel {
     func notes(in room: Room, matching query: String) -> [Note] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard query.count >= 2, let me = state.me else { return [] }
-        let readings = [openReading(in: room)].compactMap { $0 } + shelf(of: room).reversed()
+        let readings = openReadings(in: room) + shelf(of: room).reversed()
         return readings.flatMap { reading in
             notes(in: reading).filter { note in
                 guard note.authorID == me.id || note.foundBy.contains(me.id) else { return false }
@@ -1152,8 +1377,11 @@ final class AppModel {
     /// Notes left for me that I haven't found yet — the room's waiting rows
     /// (S01). Rows, never a count, never a badge.
     func waitingNotes(in room: Room) -> [Note] {
-        guard let me = state.me, let reading = openReading(in: room) else { return [] }
-        return notes(in: reading).filter { $0.authorID != me.id && !$0.foundBy.contains(me.id) }
+        guard let me = state.me else { return [] }
+        // In every book the room has open, the one you are in first.
+        return openReadings(in: room).flatMap { reading in
+            notes(in: reading).filter { $0.authorID != me.id && !$0.foundBy.contains(me.id) }
+        }
     }
 
     @discardableResult
@@ -1203,6 +1431,7 @@ final class AppModel {
     }
 
     func markNoteSent(_ noteID: UUID) {
+        liveRows.landed(noteID)
         guard let index = state.notes.firstIndex(where: { $0.id == noteID }) else { return }
         state.notes[index].isPending = false
         persist()
@@ -1259,6 +1488,7 @@ final class AppModel {
             pendingNoteDeletes[note.id] = PendingNoteDelete(readingID: note.readingID, voice: voice)
             pushing { [weak self] in
                 if (try? await remote.deleteNote(id: note.id, readingID: note.readingID, voice: voice)) != nil {
+                    self?.liveRows.gone(note.id)
                     self?.pendingNoteDeletes.removeValue(forKey: note.id)
                 }
             }
@@ -1322,6 +1552,7 @@ final class AppModel {
             pendingHighlightDeletes.insert(id)
             pushing { [weak self] in
                 if (try? await remote.deleteHighlight(id: id)) != nil {
+                    self?.liveRows.gone(id)
                     self?.pendingHighlightDeletes.remove(id)
                 }
             }
@@ -1331,10 +1562,9 @@ final class AppModel {
     /// My ink for a highlight right now: my membership ink when the room is
     /// three or more, else free choice.
     func inkForNewHighlight(in room: Room) -> Ink? {
-        if inkIsIdentity(in: room) {
-            return myMembership(in: room)?.ink
-        }
-        return nil  // free palette; the toolbar offers all eight
+        // Any ink, in a room of any size (A77): *"users also like being able
+        // to highlight in any color"*. Who made a mark is a tap away.
+        nil
     }
 
     // MARK: - Reflection Cards (§4.6, S08, S09)
@@ -1429,6 +1659,201 @@ final class AppModel {
         if let remote, remote.isSignedIn {
             pushing { try? await remote.push(card: updated) }
         }
+    }
+
+    // MARK: - What passes between people (A77)
+
+    /// Whether the project has somewhere to keep it, asked on each refresh
+    /// until the answer is yes.
+    private(set) var serverExchanges = false
+
+    /// Whether anything said here would reach anybody. On a phone with no
+    /// account it is all your own, and kept here.
+    func mayExchange(in room: Room) -> Bool {
+#if DEBUG
+        if pretending { return true }
+#endif
+        guard !room.isPaused else { return false }
+        guard remote != nil, isSignedIn else { return members(of: room).count <= 1 }
+        return serverExchanges
+    }
+
+    func exchanges(in room: Room) -> [Exchange] {
+        state.exchanges.filter { $0.roomID == room.id }
+    }
+
+    /// Say one thing. It is here at once, and on its way.
+    @discardableResult
+    func say(
+        _ kind: ExchangeKind, in room: Room, reading: Reading? = nil, about: UUID? = nil,
+        to person: UUID? = nil, verse: VerseAddress? = nil, body: String? = nil,
+        word: GivenWord? = nil, at: Date? = nil
+    ) -> Exchange? {
+        guard let me = state.me else { return nil }
+        let said = body.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .flatMap { $0.isEmpty ? nil : String($0.prefix(Exchanges.longest)) }
+        if kind == .reply || kind == .prayer, said == nil { return nil }
+        let exchange = Exchange(
+            roomID: room.id, readingID: reading?.id, kind: kind, about: about, personID: me.id,
+            toID: person, verse: verse, body: said, word: word, at: at, createdAt: Date())
+        state.exchanges.append(exchange)
+        persist()
+        sayItAgainIfNeeded(exchange.id, .exchange(exchange.id))
+        return exchange
+    }
+
+    /// Take back something you said. Only yours.
+    func takeBack(_ exchange: Exchange) {
+        guard exchange.personID == state.me?.id else { return }
+        let id = exchange.id
+        state.exchanges.removeAll { $0.id == id || $0.about == id }
+        state.unsaid.removeValue(forKey: id)
+        if let remote, remote.isSignedIn {
+            state.pendingExchangeDeletes.insert(id)
+            persist()
+            pushing { [weak self] in
+                if (try? await remote.deleteExchange(id: id)) != nil {
+                    self?.state.pendingExchangeDeletes.remove(id)
+                    self?.persist()
+                }
+            }
+        } else {
+            persist()
+        }
+    }
+
+    /// Say it, or take it back: a second tap undoes the first.
+    func toggle(_ kind: ExchangeKind, about id: UUID, in room: Room, reading: Reading?) {
+        guard let me = state.me else { return }
+        if let mine = Exchanges.mine(kind, about: id, by: me.id, in: exchanges(in: room)) {
+            takeBack(mine)
+        } else {
+            say(kind, in: room, reading: reading, about: id)
+        }
+    }
+
+    /// To be talked about, or not after all: yours is taken back; one
+    /// somebody else asked for is said to have been talked about.
+    func toggleTalkLater(about id: UUID, in room: Room, reading: Reading?) {
+        guard let me = state.me else { return }
+        let all = exchanges(in: room)
+        guard Exchanges.isToTalkAbout(id, in: all) else {
+            say(.talkLater, in: room, reading: reading, about: id)
+            return
+        }
+        let others = all.contains { $0.kind == .talkLater && $0.about == id && $0.personID != me.id }
+        if !others, let mine = all.last(where: { $0.kind == .talkLater && $0.about == id }) {
+            takeBack(mine)
+        } else {
+            say(.talked, in: room, reading: reading, about: id)
+        }
+    }
+
+    // MARK: Tonight
+
+    func evening(in room: Room, now: Date = Date()) -> Evening {
+        guard let me = state.me else { return .open }
+        return Exchanges.evening(in: exchanges(in: room), for: me.id, now: now)
+    }
+
+    /// The people an evening is agreed with, besides you.
+    func company(_ evening: Evening) -> [UUID] {
+        guard case .agreed(let ask, let yes) = evening else { return [] }
+        return ([ask.personID] + yes).filter { $0 != state.me?.id }
+    }
+
+    func askTonight(at hour: Date, in room: Room) {
+        say(.tonight, in: room, at: hour)
+        remindOfTheEvening(in: room)
+    }
+
+    func answer(_ ask: Exchange, _ yes: Bool, in room: Room) {
+        say(yes ? .yes : .notTonight, in: room, about: ask.id)
+        remindOfTheEvening(in: room)
+    }
+
+    /// The phone's own reminder at the hour, while the evening is agreed;
+    /// gone when it is not.
+    func remindOfTheEvening(in room: Room) {
+        let id = "\(room.id.uuidString).evening"
+        let evening = self.evening(in: room)
+        guard case .agreed(let ask, _) = evening, let hour = ask.at, hour > Date(),
+              notificationPrefs(for: room).readTonight
+        else {
+            Notifications.forget(ids: [id])
+            return
+        }
+        let names = company(evening).compactMap { person($0).map { firstName($0.name) } }
+        Notifications.remind(id: id, line: Copy.eveningReminder(names), at: hour, to: .room(roomID: room.id))
+    }
+
+    // MARK: Catch up
+
+    /// Everything left for you since you last caught up.
+    func leftForMe(in room: Room) -> [LeftForYou] {
+        guard let me = state.me else { return [] }
+        let ids = Set(state.readings.filter { $0.roomID == room.id && !$0.isFinished }.map(\.id))
+        let since = state.caughtUp[room.id] ?? myMembership(in: room)?.joinedAt ?? .distantPast
+        return CatchUp.left(
+            for: me.id,
+            notes: state.notes.filter { ids.contains($0.readingID) },
+            marks: state.highlights.filter { ids.contains($0.readingID) },
+            exchanges: exchanges(in: room), since: since)
+    }
+
+    /// You have been through it, up to here.
+    func caughtUp(in room: Room, through date: Date) {
+        if let already = state.caughtUp[room.id], already >= date { return }
+        state.caughtUp[room.id] = date
+        persist()
+    }
+
+    /// Rooms this phone was already in when catching up arrived start from
+    /// today: a year of marks is not news.
+    private func startCatchingUp() {
+        let new = state.rooms.filter { state.caughtUp[$0.id] == nil }
+        guard !new.isEmpty else { return }
+        for room in new { state.caughtUp[room.id] = Date() }
+        persist()
+    }
+
+    private func mergeExchanges(_ graph: RoomGraph) {
+        startCatchingUp()
+        guard graph.exchangesComplete else { return }
+        let deleting = state.pendingExchangeDeletes
+        var stillGoingUp: Set<UUID> = []
+        for write in state.unsaid.values {
+            if case .exchange(let id) = write { stillGoingUp.insert(id) }
+        }
+        let pulled = graph.exchanges.compactMap(\.exchange).filter { !deleting.contains($0.id) }
+        let here = Set(pulled.map(\.id))
+        let rooms = Set(graph.rooms.map(\.id))
+        // The backend's answer is the whole of it, bar what is still on its
+        // way up from here and what is in rooms it did not answer for.
+        let kept = state.exchanges.filter { one in
+            !here.contains(one.id) && (!rooms.contains(one.roomID) || stillGoingUp.contains(one.id))
+        }
+        let next = (kept + pulled).sorted { $0.createdAt < $1.createdAt }
+        if next != state.exchanges { state.exchanges = next }
+        for room in state.rooms { remindOfTheEvening(in: room) }
+    }
+
+    // MARK: The ribbon, laid by hand
+
+    /// Lay the ribbon at a verse yourself. Closing the book leaves it there.
+    func layTheRibbon(in reading: Reading, at address: VerseAddress) {
+        state.laidRibbons[reading.id] = address
+        leaveTheRibbon(in: reading, at: address, byHand: true)
+    }
+
+    /// Where you laid it. It stays there on this phone whoever closes the
+    /// book after you.
+    func laidRibbon(in reading: Reading) -> VerseAddress? { state.laidRibbons[reading.id] }
+
+    /// Let it be carried along with you again.
+    func liftTheRibbon(in reading: Reading) {
+        state.laidRibbons[reading.id] = nil
+        persist()
     }
 
     // MARK: - Settings
@@ -1555,12 +1980,26 @@ final class AppModel {
     /// built underneath it, so leaving is one movement from reading.
     private(set) var whatsNew: WhatsNewRelease?
 
+    /// Somebody who already uses Ribbon is being shown round the new look
+    /// (I48).
+    private(set) var showingRound = false
+
+    /// They have been, or would rather not be.
+    func shownRound() {
+        showingRound = false
+        guard !state.hasSeenNewLook else { return }
+        state.hasSeenNewLook = true
+        persist()
+    }
+
     /// A tap from outside has arrived. Before the decision it makes this
     /// launch not a plain one, so the screen waits for the next; with the
     /// screen up, it takes the screen with it — the tap goes where it
     /// meant rather than arriving underneath a page of news.
     func sentFromOutside() {
         sentSomewhere = true
+        // Owed still: the next plain launch shows them round.
+        showingRound = false
         leaveWhatsNew()
     }
 
@@ -1581,6 +2020,18 @@ final class AppModel {
         // older release and then lost its person — but the four questions
         // are what this phone is about to show, and a tour in front of them
         // is the thing §6.1 forbids outright.
+        // Somebody who knew Ribbon before the new look is shown round it
+        // once (I48), in place of the release's page; it says the same and
+        // more. Somebody new never needs to be.
+        if !hasHistory, !state.hasSeenNewLook {
+            state.hasSeenNewLook = true
+            persist()
+        }
+        if hasHistory, isOnboardedPerson, plainLaunch, !state.hasSeenNewLook {
+            showingRound = true
+            recordWhatsNew(WhatsNew.releases.first?.id)
+            return
+        }
         let release = hasHistory && isOnboardedPerson
             ? WhatsNew.toShow(lastSeen: lastSeen, hasHistory: hasHistory, plainLaunch: plainLaunch)
             : nil
@@ -1628,6 +2079,14 @@ final class AppModel {
     }
 
     /// "Tell me": the system's own prompt, now and only now.
+    /// Asked in passing, when something was just done that a notification is
+    /// for (A77). Once, as ever.
+    func askForNotificationsOnce() async {
+        guard !state.hasAskedAboutNotifications, !Notifications.allowed else { return }
+        await askForNotifications()
+        for room in state.rooms { remindOfTheEvening(in: room) }
+    }
+
     func askForNotifications() async {
         markAskedAboutNotifications()
         await Notifications.ask()
@@ -1674,9 +2133,147 @@ final class AppModel {
         let whatsNewSeen = WhatsNew.releases.first?.id ?? state.whatsNewSeen
         state = AppState()
         state.whatsNewSeen = whatsNewSeen
+        // The new look is all they will ever have met here (I48).
+        state.hasSeenNewLook = true
         portraits = [:]
         persist()
         RoomWatch.stop()
+    }
+
+    // MARK: - Who a link lets in (A79)
+
+    /// Whether the project has doors, asked on each refresh until it does.
+    private(set) var serverDoors = false
+    /// The people let in from this phone, whose arrival is no news to it.
+    @ObservationIgnored private var letInHere: Set<UUID> = []
+
+    /// How a room's link lets people in, said while it is still only yours.
+    /// It goes up with the first link, and before it.
+    func setDoor(_ door: RoomDoor, of room: Room) {
+        guard let me = state.me, members(of: room).count <= 1,
+              let i = state.rooms.firstIndex(where: { $0.id == room.id }), state.rooms[i].door != door
+        else { return }
+        state.rooms[i].door = door
+        state.rooms[i].leaderID = door == .leader ? me.id : nil
+        state.doorsNotYetSet.insert(room.id)
+        persist()
+    }
+
+    /// The door, said to the backend if it has not heard it. Throws when it
+    /// could not be, so that no link follows it.
+    private func sayDoor(of roomID: UUID, on remote: RemoteSync) async throws {
+        guard state.doorsNotYetSet.contains(roomID),
+              let door = state.rooms.first(where: { $0.id == roomID })?.door
+        else { return }
+        do {
+            try await remote.setDoor(door, of: roomID)
+        } catch SupabaseError.http(404, _) where door == .one {
+            // A project without doors: this is what every link does there.
+        } catch SupabaseError.http(_, let body) where body.contains("not_yours") {
+            // Somebody was here before you, and the next pull says how it is.
+        }
+        guard state.rooms.first(where: { $0.id == roomID })?.door == door else { return }
+        state.doorsNotYetSet.remove(roomID)
+        persist()
+    }
+
+    /// Whether a link into this room can leave the phone: not before the
+    /// backend knows what the link should do.
+    func linkIsReady(_ room: Room) -> Bool {
+        remote == nil || !state.doorsNotYetSet.contains(room.id)
+    }
+
+    /// Whether you hand out the link here, and answer those who ask.
+    func mayLetIn(_ room: Room) -> Bool {
+        guard let me = state.me else { return false }
+        return RoomDoor.mayLetIn(me.id, to: room, members: members(of: room))
+    }
+
+    func mayRemove(_ person: UUID, from room: Room) -> Bool {
+        guard serverDoors, let me = state.me else { return false }
+        return RoomDoor.mayRemove(person, by: me.id, from: room, members: members(of: room))
+    }
+
+    /// A new link, and every one before it ended.
+    func renewInvite(for room: Room) async throws -> Invite {
+        guard let remote, remote.isSignedIn else { throw SupabaseError.notSignedIn }
+        try await remote.endLinks(into: room.id)
+        linksEnded(into: room.id)
+        return createInvite(for: room)
+    }
+
+    private func linksEnded(into roomID: UUID) {
+        let now = Date()
+        for i in state.invites.indices where state.invites[i].roomID == roomID && state.invites[i].expiresAt > now {
+            let ended = state.invites[i].id
+            state.invites[i].expiresAt = now
+            state.invitesNotYetPushed.remove(ended)
+        }
+        persist()
+    }
+
+    /// Taking someone out: the wrong person used the link, or it is time.
+    /// The links end with it, or they would be back in a minute.
+    func remove(_ person: UUID, from room: Room, andWhatTheyLeft: Bool) async throws {
+        guard let remote, remote.isSignedIn else { throw SupabaseError.notSignedIn }
+        try await remote.remove(person: person, from: room.id, andWhatTheyLeft: andWhatTheyLeft)
+        state.memberships.removeAll { $0.roomID == room.id && $0.personID == person }
+        linksEnded(into: room.id)
+        await presence.announceChange()
+        await refreshFromRemote()
+    }
+
+    /// Who has arrived lately and you have not looked at, where the room is
+    /// yours to keep.
+    func newArrivals(in room: Room, now: Date = Date()) -> [Membership] {
+        let members = members(of: room)
+        return members.filter {
+            mayRemove($0.personID, from: room) && !state.arrivalsSeen.contains($0.id)
+                && now.timeIntervalSince($0.joinedAt) < 3 * 24 * 60 * 60
+        }
+    }
+
+    func sawArrive(_ person: UUID, in room: Room) {
+        guard let membership = membership(of: person, in: room.id),
+              !state.arrivalsSeen.contains(membership.id)
+        else { return }
+        state.arrivalsSeen.insert(membership.id)
+        persist()
+    }
+
+    /// Rooms you asked into and are in now, besides the one on screen.
+    var roomsYouWereLetInto: [Room] {
+        state.newlyIn.compactMap { room($0) }.filter { $0.id != currentRoom?.id }
+    }
+
+    /// Someone who came for a group, and has nothing of their own open,
+    /// lands in it.
+    private func landWhereYouWereLetIn() {
+        guard let there = roomsYouWereLetInto.first else { return }
+        if let here = currentRoom {
+            guard members(of: here).count <= 1, !state.readings.contains(where: { $0.roomID == here.id }) else { return }
+        }
+        switchRoom(to: there.id)
+    }
+
+    /// What a merge says about who comes in. Not measured by the watermark,
+    /// which is the newest note's: the first person to join a room usually
+    /// arrives before there is one.
+    private func whoCameIn(since before: AppState, into landed: inout Arrivals) {
+        landed.letIn = state.newlyIn.filter { !before.newlyIn.contains($0) }
+        // A link seats somebody only beside one person. Anyone after that
+        // was let in, by somebody who knows.
+        for room in before.rooms {
+            let were = before.memberships.filter { $0.roomID == room.id }
+            guard were.count == 1, were[0].personID == state.me?.id else { continue }
+            landed.joined += state.memberships.filter {
+                $0.roomID == room.id && $0.personID != state.me?.id && !letInHere.contains($0.personID)
+            }
+        }
+        landed.asked = knocks.filter { knock in
+            !state.asksTold.contains(knock.id) && (room(knock.roomID).map(mayLetIn) ?? false)
+        }
+        state.asksTold = Set(knocks.map(\.id))
     }
 
     // MARK: - Being found (A72)
@@ -1763,10 +2360,12 @@ final class AppModel {
     /// Letting someone in. They arrive on the next pull, on every phone.
     func letIn(_ knock: Knock) async throws {
         guard let remote else { return }
+        letInHere.insert(knock.person.id)
         try await remote.letIn(room: knock.roomID, person: knock.person.id)
         knocks.removeAll { $0.id == knock.id }
         await presence.announceChange()
         await refreshFromRemote()
+        if let room = room(knock.roomID) { sawArrive(knock.person.id, in: room) }
     }
 
     /// "Not now": the ask is set down for the whole room. The asker is
@@ -1820,6 +2419,8 @@ final class AppModel {
             if body.contains("room_not_open") { return Copy.roomIsNotOpen }
             if body.contains("room_full") { return Copy.foundRoomIsFull }
             if body.contains("asked_enough") { return Copy.askedEnough }
+            if body.contains("not_yours") { return Copy.onlyTheLeader }
+            if body.contains("no_ask") { return Copy.askIsGone }
         }
         return Copy.serverUnreachable
     }
@@ -2259,6 +2860,9 @@ final class AppModel {
         for i in state.quietDays.indices where state.quietDays[i].personID == old {
             state.quietDays[i].personID = uid
         }
+        for i in state.rooms.indices where state.rooms[i].leaderID == old {
+            state.rooms[i].leaderID = uid
+        }
         for i in state.invites.indices where state.invites[i].createdBy == old {
             state.invites[i].createdBy = uid
         }
@@ -2288,9 +2892,10 @@ final class AppModel {
             if let mine = myMembership(in: room) {
                 try? await remote.push(membership: mine)
             }
+            try? await sayDoor(of: room.id, on: remote)
             for invite in state.invites
             where invite.roomID == room.id && invite.createdBy == me.id
-                && invite.expiresAt > Date() {
+                && invite.expiresAt > Date() && linkIsReady(room) {
                 try? await remote.push(invite: invite)
             }
             for reading in state.readings where reading.roomID == room.id {
@@ -2365,6 +2970,12 @@ final class AppModel {
                 pendingHighlightDeletes.remove(highlightID)
             }
         }
+        for id in Array(state.pendingExchangeDeletes) {
+            if (try? await remote.deleteExchange(id: id)) != nil {
+                state.pendingExchangeDeletes.remove(id)
+                persist()
+            }
+        }
         for (key, write) in unsaid {
             if (try? await perform(write, on: remote)) != nil {
                 unsaid.removeValue(forKey: key)
@@ -2389,9 +3000,17 @@ final class AppModel {
         if !serverCardsByTheRoom, let there = await remote.roomCardsAreThere() {
             serverCardsByTheRoom = there
         }
+        if !serverExchanges, let there = await remote.exchangesAreThere() {
+            serverExchanges = there
+        }
+        if !serverDoors, let there = await remote.doorsAreThere() {
+            serverDoors = there
+        }
+        let pull = liveRows.pullBegins()
         guard let graph = try? await remote.pullRooms() else { return .none }
-        let landed = merge(graph)
+        let landed = merge(graph, pull: pull)
         announce(landed)
+        landWhereYouWereLetIn()
         refreshWidget()
         return landed
     }
@@ -2401,7 +3020,15 @@ final class AppModel {
         var notes: [UUID: [Note]] = [:]
         var cardsOpened: [UUID: [ReflectionCard]] = [:]
         var finished: [UUID: [Reading]] = [:]
-        var isEmpty: Bool { notes.isEmpty && cardsOpened.isEmpty && finished.isEmpty }
+        /// Who comes in (A79): someone on your link, asks into your rooms,
+        /// and the rooms you were let into.
+        var joined: [Membership] = []
+        var asked: [Knock] = []
+        var letIn: [UUID] = []
+        var isEmpty: Bool {
+            notes.isEmpty && cardsOpened.isEmpty && finished.isEmpty
+                && joined.isEmpty && asked.isEmpty && letIn.isEmpty
+        }
         static let none = Arrivals()
     }
 
@@ -2445,6 +3072,23 @@ final class AppModel {
                 line: Copy.notifFinished(book), title: Copy.aBookFinished,
                 to: .room(roomID: roomID))
         }
+        func say(_ line: String, in roomID: UUID, about id: UUID) {
+            guard gate(.whoComesIn, roomID) else { return }
+            Notifications.post(
+                id: Notifications.id(roomID: roomID, kind: .whoComesIn, author: id), kind: .whoComesIn,
+                line: line, to: .room(roomID: roomID))
+        }
+        for arrival in arrivals.joined {
+            let name = person(arrival.personID)?.name ?? Copy.someone
+            say(Copy.notifJoined(firstName(name)), in: arrival.roomID, about: arrival.personID)
+        }
+        for knock in arrivals.asked {
+            say(Copy.notifAsked(firstName(knock.person.name)), in: knock.roomID, about: knock.person.id)
+        }
+        for roomID in arrivals.letIn {
+            guard let room = room(roomID) else { continue }
+            say(Copy.youreIn(displayName(of: room)), in: roomID, about: roomID)
+        }
     }
 
     /// The difference a merge made, above the watermark. A nil watermark
@@ -2484,12 +3128,13 @@ final class AppModel {
     /// The caller decides whether to land in it — a join whose screen was
     /// set down mid-flight still joins, but must not switch the room
     /// underneath whatever the person is doing now.
-    func joinRoom(inviteToken: UUID) async throws -> UUID {
+    ///
+    /// Nil is a link that asks (A79): they have been asked, and you are not
+    /// in the room until one of them lets you in.
+    func joinRoom(inviteToken: UUID) async throws -> UUID? {
         guard let remote, remote.isSignedIn else { throw SupabaseError.notSignedIn }
-        let roomID = try await remote.acceptInvite(token: inviteToken)
-        // The membership the function minted carries no ink and this
-        // device's profile may be newer than the row the room can see, so
-        // both go up before the pull that renders them.
+        // This device's profile may be newer than the row the room can see,
+        // so it goes up first: an ask is a name and a face.
         if let me = state.me {
             var portraitData: Data?
             if let path = me.portraitPath {
@@ -2497,6 +3142,14 @@ final class AppModel {
             }
             try? await remote.push(profile: me, portraitData: portraitData)
         }
+        let used = try await remote.useInvite(token: inviteToken)
+        let roomID = used.roomId
+        guard used.joined else {
+            state.waitingOn.insert(roomID)
+            persist()
+            return nil
+        }
+        state.waitingOn.remove(roomID)
         await refreshFromRemote()
         await restoreInk(in: roomID)
         // Arriving is the news the room most wants: whoever invited you sees
@@ -2549,9 +3202,12 @@ final class AppModel {
     }
 
     @discardableResult
-    private func merge(_ graph: RoomGraph) -> Arrivals {
+    private func merge(_ graph: RoomGraph, pull: Int) -> Arrivals {
         guard let me = state.me else { return .none }
         let before = state
+        // What the pull was too early to see, either way (A76).
+        let landedSince = liveRows.landed(since: pull)
+        let goneSince = liveRows.gone(since: pull)
 
         for row in graph.rooms {
             let translation = row.translation.map(TranslationID.init(rawValue:))
@@ -2587,10 +3243,19 @@ final class AppModel {
                     state.rooms[i].line = row.line
                 }
                 state.rooms[i].isPaused = row.isPaused
+                // Its door (A79), unless the one chosen here has not
+                // landed. Nil is a project without doors.
+                if !state.doorsNotYetSet.contains(row.id), let door = row.door.flatMap(RoomDoor.init(rawValue:)) {
+                    state.rooms[i].door = door
+                    state.rooms[i].leaderID = row.leaderId
+                }
             } else {
                 state.rooms.append(
                     Room(id: row.id, name: row.name, createdAt: row.createdAt, isPaused: row.isPaused,
-                         translation: translation ?? .bsb, line: row.line))
+                         translation: translation ?? .bsb, line: row.line,
+                         door: row.door.flatMap(RoomDoor.init(rawValue:)) ?? .one, leaderID: row.leaderId))
+                // Let in since you asked (A79).
+                if state.waitingOn.remove(row.id) != nil { state.newlyIn.append(row.id) }
             }
         }
 
@@ -2763,44 +3428,10 @@ final class AppModel {
 
         // Notes. A note this phone is still deleting is not brought back;
         // one it is still editing keeps the local body (A36).
-        for row in graph.notes {
-            let noteKind = NoteKind(rawValue: row.kind) ?? .written
-            let verse = VerseAddress(bookID: row.bookId, chapter: row.chapter, verse: row.verse)
-            let transcriptState: TranscriptState? = nil
-            if pendingNoteDeletes[row.id] != nil { continue }
-            if let i = state.notes.firstIndex(where: { $0.id == row.id }) {
-                let mine = pendingNotePushes.contains(row.id)
-                if !mine { state.notes[i].body = row.body ?? state.notes[i].body }
-                state.notes[i].waveform = row.waveform ?? state.notes[i].waveform
-                state.notes[i].transcript = row.transcript ?? state.notes[i].transcript
-                state.notes[i].audioPath = row.audioPath ?? state.notes[i].audioPath
-                state.notes[i].isPending = mine
-            } else {
-                let note = Note(
-                    id: row.id,
-                    readingID: row.readingId,
-                    authorID: row.authorId,
-                    verse: verse,
-                    kind: noteKind,
-                    body: row.body,
-                    audioPath: row.audioPath,
-                    waveform: row.waveform,
-                    transcript: row.transcript,
-                    transcriptState: transcriptState,
-                    createdAt: row.createdAt,
-                    foundBy: [],
-                    isPending: false
-                )
-                state.notes.append(note)
-                if noteKind == .voice, let audioPath = row.audioPath, let remote {
-                    Task {
-                        let localURL = await self.store.audioFileURL(audioPath)
-                        if !FileManager.default.fileExists(atPath: localURL.path) {
-                            try? await remote.downloadAudio(readingID: row.readingId, noteID: row.id, to: localURL)
-                        }
-                    }
-                }
-            }
+        for row in graph.notes where pendingNoteDeletes[row.id] == nil && !goneSince.contains(row.id) {
+            // One that landed since is newer than this answer.
+            if landedSince.contains(row.id), state.notes.contains(where: { $0.id == row.id }) { continue }
+            land(row)
         }
 
         // Note founds
@@ -2818,51 +3449,15 @@ final class AppModel {
             let gone = state.notes.filter { note in
                 pulledReadings.contains(note.readingID) && !pulledNotes.contains(note.id)
                     && !note.isPending && !pendingNotePushes.contains(note.id)
+                    && !landedSince.contains(note.id)
             }
-            if !gone.isEmpty {
-                let goneIDs = Set(gone.map(\.id))
-                state.notes.removeAll { goneIDs.contains($0.id) }
-                let paths = gone.compactMap(\.audioPath)
-                if !paths.isEmpty {
-                    Task { [store] in
-                        for path in paths {
-                            try? FileManager.default.removeItem(at: await store.audioFileURL(path))
-                        }
-                    }
-                }
-            }
+            forgetNotes(gone)
         }
 
         // Highlights
-        for row in graph.highlights {
-            if !state.highlights.contains(where: { $0.id == row.id }) {
-                let markedIn = row.charTranslation.map(TranslationID.init(rawValue:))
-                // Offsets mean nothing without the version they were
-                // measured in, and word positions nothing without the
-                // numbering they count in (A60).
-                let countedIn = row.wordsSource
-                let range = VerseRange(
-                    bookID: row.bookId,
-                    chapter: row.chapter,
-                    startVerse: row.startVerse,
-                    endVerse: row.endVerse,
-                    startChar: markedIn == nil ? nil : row.startChar,
-                    endChar: markedIn == nil ? nil : row.endChar,
-                    charTranslation: markedIn,
-                    startWords: countedIn == nil ? nil : row.startWords,
-                    endWords: countedIn == nil ? nil : row.endWords,
-                    wordsSource: countedIn
-                )
-                let ink = Ink(rawValue: row.ink) ?? .ochre
-                state.highlights.append(Highlight(
-                    id: row.id,
-                    readingID: row.readingId,
-                    authorID: row.authorId,
-                    range: range,
-                    ink: ink,
-                    createdAt: row.createdAt
-                ))
-            }
+        let marksBeingTakenBack = pendingHighlightDeletes
+        for row in graph.highlights where !marksBeingTakenBack.contains(row.id) && !goneSince.contains(row.id) {
+            land(row)
         }
         if graph.highlightsComplete {
             let pulledReadings = Set(graph.readings.map(\.id))
@@ -2875,8 +3470,11 @@ final class AppModel {
                 pulledReadings.contains(highlight.readingID) && !pulledHighlights.contains(highlight.id)
                     && !beingTakenBack.contains(highlight.id)
                     && !stillGoingUp.contains(highlight.id)
+                    && !landedSince.contains(highlight.id)
             }
         }
+
+        mergeExchanges(graph)
 
         // The ribbon: last placed wins.
         for row in graph.ribbons {
@@ -2958,10 +3556,99 @@ final class AppModel {
 
         // What arrived, then the watermark moves — whether or not anything
         // is said about it, so nothing is re-offered next time.
-        let landed = arrivals(before: before, after: state)
+        var landed = arrivals(before: before, after: state)
+        whoCameIn(since: before, into: &landed)
         state.notifiedThrough = Self.newestRow(in: state) ?? state.notifiedThrough
         persist()
         return landed
+    }
+
+    /// A note as the backend has it, put on this phone or brought up to
+    /// date. Whoever calls has already left out one being taken back.
+    private func land(_ row: RemoteSync.NoteRow) {
+        let noteKind = NoteKind(rawValue: row.kind) ?? .written
+        let verse = VerseAddress(bookID: row.bookId, chapter: row.chapter, verse: row.verse)
+        let transcriptState: TranscriptState? = nil
+        if let i = state.notes.firstIndex(where: { $0.id == row.id }) {
+            let mine = pendingNotePushes.contains(row.id)
+            if !mine { state.notes[i].body = row.body ?? state.notes[i].body }
+            state.notes[i].waveform = row.waveform ?? state.notes[i].waveform
+            state.notes[i].transcript = row.transcript ?? state.notes[i].transcript
+            state.notes[i].audioPath = row.audioPath ?? state.notes[i].audioPath
+            state.notes[i].isPending = mine
+        } else {
+            let note = Note(
+                id: row.id,
+                readingID: row.readingId,
+                authorID: row.authorId,
+                verse: verse,
+                kind: noteKind,
+                body: row.body,
+                audioPath: row.audioPath,
+                waveform: row.waveform,
+                transcript: row.transcript,
+                transcriptState: transcriptState,
+                createdAt: row.createdAt,
+                foundBy: [],
+                isPending: false
+            )
+            state.notes.append(note)
+            if noteKind == .voice, let audioPath = row.audioPath, let remote {
+                Task {
+                    let localURL = await self.store.audioFileURL(audioPath)
+                    if !FileManager.default.fileExists(atPath: localURL.path) {
+                        try? await remote.downloadAudio(readingID: row.readingId, noteID: row.id, to: localURL)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Notes that are gone, and their recordings with them.
+    private func forgetNotes(_ gone: [Note]) {
+        guard !gone.isEmpty else { return }
+        let goneIDs = Set(gone.map(\.id))
+        state.notes.removeAll { goneIDs.contains($0.id) }
+        let paths = gone.compactMap(\.audioPath)
+        guard !paths.isEmpty else { return }
+        Task { [store] in
+            for path in paths {
+                try? FileManager.default.removeItem(at: await store.audioFileURL(path))
+            }
+        }
+    }
+
+    /// A mark as the backend has it, put on this phone if it is new: a mark
+    /// is made or taken back, never changed.
+    private func land(_ row: RemoteSync.HighlightRow) {
+        if !state.highlights.contains(where: { $0.id == row.id }) {
+            let markedIn = row.charTranslation.map(TranslationID.init(rawValue:))
+            // Offsets mean nothing without the version they were
+            // measured in, and word positions nothing without the
+            // numbering they count in (A60).
+            let countedIn = row.wordsSource
+            let range = VerseRange(
+                bookID: row.bookId,
+                chapter: row.chapter,
+                startVerse: row.startVerse,
+                endVerse: row.endVerse,
+                startChar: markedIn == nil ? nil : row.startChar,
+                endChar: markedIn == nil ? nil : row.endChar,
+                charTranslation: markedIn,
+                startWords: countedIn == nil ? nil : row.startWords,
+                endWords: countedIn == nil ? nil : row.endWords,
+                wordsSource: countedIn
+            )
+            let ink = Ink(rawValue: row.ink) ?? .ochre
+            state.highlights.append(Highlight(
+                id: row.id,
+                readingID: row.readingId,
+                authorID: row.authorId,
+                range: range,
+                ink: ink,
+                createdAt: row.createdAt
+            ))
+        }
     }
 
     /// Two devices fed the same fire: keep the later feeding's read of

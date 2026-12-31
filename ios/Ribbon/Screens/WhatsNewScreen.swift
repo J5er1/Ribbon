@@ -119,7 +119,9 @@ struct WhatsNewScreen: View {
                 // other — only the pictures on screen are drawn and moving;
                 // each starts when it arrives and stops when it goes.
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    SmallCaps(Copy.whatsNewHeading, size: 13)
+                    Text(Copy.whatsNewHeading)
+                        .font(RibbonType.uiMedium(18))
+                        .foregroundStyle(PageInk.muted)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityFocused($headingFocused)
                     ForEach(Array(releases.enumerated()), id: \.element.id) { place, release in
@@ -174,10 +176,9 @@ struct WhatsNewScreen: View {
             WayInButton(title: isHistory ? Copy.whatsNewHistoryDone : Copy.whatsNewDone, action: leave)
                 // Esc on a hardware keyboard leaves, as it closes the book.
                 .keyboardShortcut(.cancelAction)
-                .padding(.horizontal, 40)
-                .padding(.top, 12)
-                .padding(.bottom, 20)
-                .readableColumn(maxWidth: 460)
+                .padding(.horizontal, PageInk.margin)
+                .padding(.vertical, 8)
+                .readableColumn()
         }
         .room()
         // The system's way back for someone who cannot see the button: the
@@ -198,10 +199,10 @@ struct WhatsNewScreen: View {
     private func heading(of release: WhatsNewRelease, first: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if isHistory, let day = Copy.whatsNewReleased(release.released) {
-                SmallCaps(day, size: 13)
+                Text(day).font(RibbonType.ui(16)).foregroundStyle(PageInk.muted)
             }
             Text(Copy.whatsNewTitle(release.id))
-                .font(RibbonType.display(30))
+                .font(RibbonType.displayMedium(isHistory ? 28 : 40))
                 .foregroundStyle(Palette.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -240,14 +241,14 @@ private struct WhatsNewItemView: View {
                 .dynamicTypeSize(.large)
                 .accessibilityHidden(true)
             Text(title)
-                .font(RibbonType.uiMedium(19))
+                .font(RibbonType.displayMedium(22))
                 .foregroundStyle(Palette.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 16)
             Text(said)
-                .font(RibbonType.ui(16))
-                .foregroundStyle(Palette.muted)
-                .lineSpacing(3)
+                .font(RibbonType.ui(18))
+                .foregroundStyle(Palette.text.opacity(0.8))
+                .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
         }
@@ -282,6 +283,17 @@ private struct WhatsNewItemView: View {
         case .numbersStay: NumbersStayVignette(startsAfter: startsAfter)
         case .wavesFill: WavesFillVignette(startsAfter: startsAfter)
         case .askTheRoom: AskTheRoomVignette(startsAfter: startsAfter)
+        case .newLook: NewLookVignette(item: .newLook, startsAfter: startsAfter)
+        case .saidBack: NewLookVignette(item: .saidBack, startsAfter: startsAfter)
+        case .marksLive: NewLookVignette(item: .marksLive, startsAfter: startsAfter)
+        case .catchUp: NewLookVignette(item: .catchUp, startsAfter: startsAfter)
+        case .readTonight: NewLookVignette(item: .readTonight, startsAfter: startsAfter)
+        case .listenTogether: NewLookVignette(item: .listenTogether, startsAfter: startsAfter)
+        case .takeTurns: NewLookVignette(item: .takeTurns, startsAfter: startsAfter)
+        case .givenWord: NewLookVignette(item: .givenWord, startsAfter: startsAfter)
+        case .laidRibbon: NewLookVignette(item: .laidRibbon, startsAfter: startsAfter)
+        case .keepsake: NewLookVignette(item: .keepsake, startsAfter: startsAfter)
+        case .whoComesIn: NewLookVignette(item: .whoComesIn, startsAfter: startsAfter)
         }
     }
 
@@ -312,6 +324,17 @@ private struct WhatsNewItemView: View {
         case .numbersStay: return Copy.whatsNewNumbersStayTitle
         case .wavesFill: return Copy.whatsNewWavesFillTitle
         case .askTheRoom: return Copy.whatsNewAskTitle
+        case .newLook: return Copy.whatsNewNewLookTitle
+        case .saidBack: return Copy.whatsNewSaidBackTitle
+        case .marksLive: return Copy.whatsNewMarksLiveTitle
+        case .catchUp: return Copy.whatsNewCatchUpTitle
+        case .readTonight: return Copy.whatsNewReadTonightTitle
+        case .listenTogether: return Copy.whatsNewListenTogetherTitle
+        case .takeTurns: return Copy.whatsNewTakeTurnsTitle
+        case .givenWord: return Copy.whatsNewGivenWordTitle
+        case .laidRibbon: return Copy.whatsNewLaidRibbonTitle
+        case .keepsake: return Copy.whatsNewKeepsakeTitle
+        case .whoComesIn: return Copy.whatsNewWhoComesInTitle
         }
     }
 
@@ -342,6 +365,17 @@ private struct WhatsNewItemView: View {
         case .numbersStay: return Copy.whatsNewNumbersStayBody
         case .wavesFill: return Copy.whatsNewWavesFillBody
         case .askTheRoom: return Copy.whatsNewAskBody
+        case .newLook: return Copy.whatsNewNewLookBody
+        case .saidBack: return Copy.whatsNewSaidBackBody
+        case .marksLive: return Copy.whatsNewMarksLiveBody
+        case .catchUp: return Copy.whatsNewCatchUpBody
+        case .readTonight: return Copy.whatsNewReadTonightBody
+        case .listenTogether: return Copy.whatsNewListenTogetherBody
+        case .takeTurns: return Copy.whatsNewTakeTurnsBody
+        case .givenWord: return Copy.whatsNewGivenWordBody
+        case .laidRibbon: return Copy.whatsNewLaidRibbonBody
+        case .keepsake: return Copy.whatsNewKeepsakeBody
+        case .whoComesIn: return Copy.whatsNewWhoComesInBody
         }
     }
 }

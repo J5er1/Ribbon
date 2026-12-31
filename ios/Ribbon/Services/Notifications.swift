@@ -19,6 +19,9 @@ enum NotificationKind: String, CaseIterable, Sendable {
     case inTheBook
     case thinkingOfYou
     case bookFinished
+    /// Someone joined, someone asked to, or you were let in (A79). Always
+    /// said: it is about who can read what you write.
+    case whoComesIn
 }
 
 /// Where a tapped notification lands. Carried in the notification's own
@@ -109,7 +112,7 @@ enum Notifications {
         case .cardsOpen: wanted = prefs.cardsOpen
         case .inTheBook: wanted = prefs.whenTheyOpenTheBook
         case .thinkingOfYou: wanted = prefs.thinkingOfYou
-        case .bookFinished: wanted = true
+        case .bookFinished, .whoComesIn: wanted = true
         }
         guard wanted else { return false }
         guard !settings.isQuiet(at: now) else { return false }
@@ -136,6 +139,21 @@ enum Notifications {
         content.sound = .default
         let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
+    }
+
+    /// The phone's own reminder at an hour both sides agreed to (A77).
+    /// Saying it again replaces it.
+    static func remind(id: String, line: String, at date: Date, to destination: Destination) {
+        guard allowed else { return }
+        let content = UNMutableNotificationContent()
+        content.title = line
+        content.userInfo = destination.userInfo
+        content.threadIdentifier = destination.roomID.uuidString
+        content.sound = .default
+        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 
     static func forget(ids: [String]) {
@@ -187,7 +205,7 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, @unc
               let room = (info["room"] as? String).flatMap(UUID.init(uuidString:))
         else { return [.banner, .sound] }
         switch kind {
-        case .notesLeft, .cardsOpen, .inTheBook:
+        case .notesLeft, .cardsOpen, .inTheBook, .whoComesIn:
             let visible = await MainActor.run { AppSession.model?.visibleRoomID }
             return room == visible ? [] : [.banner, .sound]
         case .thinkingOfYou, .bookFinished:

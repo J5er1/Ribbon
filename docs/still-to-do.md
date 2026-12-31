@@ -714,3 +714,82 @@ Seen on a phone, both platforms, in a room of two:
   (they never did); look for the answer on the other phone once the card
   opens.
 
+## 12. A mark lands live — the migration, applied on 30 December
+
+`supabase/migrations/20261230070000_ribbon_a_mark_lands_live.sql` puts a
+trigger on `highlights` and `notes` that tells the room which row changed
+(docs/deviations.md A76). The owner ran its SQL by hand in the dashboard's
+editor, so the project's migration history does not list it; the file can be
+run again without harm. Checked there afterwards: a mark written in a
+transaction that was rolled back sent one `row_changed`, private, to its own
+room. Builds already on phones ignore the new message.
+
+Still to see, with two iPhones in one room and the same chapter open on both:
+
+- Mark a verse on one: it fades in on the other within a second or so, with
+  nothing touched. Take it back: it lifts off there too.
+- Leave, edit and take back a note: the same.
+- Put one phone in airplane mode, mark a verse on the other, and come back:
+  the mark is there without leaving the book.
+- Read for more than an hour with both open, then mark a verse: it still
+  arrives.
+
+## 13. The new look, and what passes between people — the database on since 30 December
+
+By hand:
+
+1. *Done 30 December 2026:* the five welcome photographs are in the
+   `build-photos` bucket, `BUILD_PHOTOS_KEY` is a secret in Xcode Cloud, and
+   the temporary upload policy is dropped. Left, if CI's pictures should show
+   the photographs too: the same key in GitHub's Actions secrets.
+2. *Done 30 December 2026:* the owner ran
+   `20261230210000_ribbon_what_passes_between.sql` and section 14's migration
+   together in the dashboard's SQL editor, so neither is in the project's
+   migration history.
+3. *Done 30 December 2026:* `supabase/functions/push` is deployed (version 2,
+   verify_jwt off as before). It has not yet been seen to send one of the new
+   notifications.
+
+Seen on a real phone, in a room of two:
+
+- Hold a verse near the foot of the screen: the tools are taller than they
+  were. Can the verse still be seen, or be scrolled into view with it held?
+- Me too, reply and talk later on one phone appear on the other.
+- Catch up after the other has marked and written: each thing once, in
+  order, and gone from Home afterwards.
+- Ask for an evening; say yes on the other phone; both are reminded at the
+  hour. Say not tonight: the asker hears nothing.
+- Listen: the page keeps up with the voice; the other phone is offered it,
+  and stays in the same verse in another version. A call, headphones pulled
+  out, the phone locked.
+- Take turns, each on a phone: start on one, join on the other, pass back
+  and forth, finish and go on to the next chapter. Both pages move together,
+  in two versions too. Leave on one phone: the other can still pass.
+- Take turns on one phone. Does a long turn keep the screen awake?
+- Hear a word in Hebrew and in Greek.
+- Lay the ribbon, close the book, open it again: still there.
+- Save a finished book's picture to Photos.
+- Update from the App Store build: shown round once, everything still there.
+
+## 14. Who a link lets in — the database on since 30 December
+
+By hand:
+
+1. *Done 30 December 2026:* its migration, with section 13's.
+2. *Done 30 December 2026:* the push function, the same deploy as section 13's.
+3. Deploy the web page. It works against either database.
+
+`supabase/tests/run.sh` tries every migration and these rules on a throwaway
+Postgres.
+
+Seen on two real phones:
+
+- A link for one person: the other joins, the first is told, and the row
+  "just joined" is on Together. The same link on a third phone has expired.
+- Remove them, both ways: they are out, and the link they used is dead. Their
+  phone may go on hearing the group's live line until its sign-in is next
+  renewed, within the hour; it can read nothing new from the database.
+- A small group: ask by the link, be let in, land in the group.
+- A youth group: a member who is not the leader sees no link and no asks.
+- Get a new link; the old one has expired.
+- The same asks in the browser, on a phone without the app.

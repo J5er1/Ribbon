@@ -16,10 +16,9 @@ import RibbonCore
 // stop where it stops.
 
 extension View {
-    /// Paper: surface, grain, a rule at the edge, in the shape the group
-    /// handed this tile (or a card, on its own).
-    func tile(edge: Bool = true) -> some View {
-        modifier(TileModifier(recessed: false, edge: edge))
+    /// A line of the page: nothing round it, and a hairline under it (I48).
+    func tile() -> some View {
+        overlay(alignment: .bottom) { HairlineRule() }
     }
 
     /// A well: the ground, with grain, sunk into whatever this sits on.
@@ -43,19 +42,10 @@ private struct TileModifier: ViewModifier {
     var recessed: Bool
     var edge: Bool
     @Environment(\.tileShape) private var tile
-    /// Paper, or on a page of settings the redesign's glass (I47).
-    @Environment(\.tileFinish) private var finish
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
         let shape = tile.shape
-        if finish == .glass, !recessed, !reduceTransparency {
-            content
-                .clipShape(shape)
-                .background { GlassTile(shape: shape) }
-        } else {
-            paper(content, shape: shape)
-        }
+        paper(content, shape: shape)
     }
 
     private func paper(_ content: Content, shape: some InsettableShape) -> some View {
@@ -161,10 +151,14 @@ struct SectionLabel: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
-            SmallCaps(title, size: 12, color: Palette.text.opacity(0.72))
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(title)
+                .font(RibbonType.displayMedium(22))
+                .foregroundStyle(Palette.text)
             if let detail {
-                SmallCaps("· \(detail)", size: 12, color: Palette.muted)
+                Text(detail)
+                    .font(RibbonType.ui(16))
+                    .foregroundStyle(PageInk.muted)
             }
         }
         .accessibilityElement(children: .combine)
@@ -204,18 +198,11 @@ struct SettingsGroup<Content: View>: View {
                 SectionLabel(title, detail: detail)
                     .padding(.horizontal, RibbonShape.textInset)
             }
-            Group(subviews: content) { subviews in
-                VStack(spacing: RibbonShape.seam) {
-                    ForEach(subviews.indices, id: \.self) { index in
-                        subviews[index]
-                            .environment(\.tileShape, RibbonShape.inGroup(index, of: subviews.count))
-                    }
-                }
-            }
+            VStack(alignment: .leading, spacing: 0) { content }
             if let footnote {
                 Text(footnote)
-                    .font(RibbonType.ui(14))
-                    .foregroundStyle(Palette.muted)
+                    .font(RibbonType.ui(16))
+                    .foregroundStyle(PageInk.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, RibbonShape.textInset)
                     .padding(.top, 2)
@@ -245,7 +232,7 @@ struct RowText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .font(RibbonType.ui(17))
+                .font(RibbonType.uiMedium(18))
                 .foregroundStyle(titleColor)
             if let specimen {
                 Text(specimen)
@@ -257,8 +244,8 @@ struct RowText: View {
             }
             if let subtitle {
                 Text(subtitle)
-                    .font(RibbonType.ui(14))
-                    .foregroundStyle(Palette.muted)
+                    .font(RibbonType.ui(16))
+                    .foregroundStyle(PageInk.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -289,7 +276,7 @@ struct SettingRow: View {
                 RowText(title: title, subtitle: subtitle)
                 Spacer(minLength: 8)
                 if let value {
-                    SmallCaps(value, size: 13, color: Palette.muted)
+                    Text(value).font(RibbonType.ui(16)).foregroundStyle(PageInk.muted)
                 }
                 if chevron {
                     Chevron()
@@ -355,7 +342,7 @@ struct SettingValue: View {
             RowText(title: title, subtitle: note)
             Spacer(minLength: 8)
             if let value {
-                SmallCaps(value, size: 13, color: Palette.muted)
+                Text(value).font(RibbonType.ui(16)).foregroundStyle(PageInk.muted)
             }
         }
         .padding(.horizontal, RibbonShape.textInset)
@@ -491,37 +478,20 @@ struct MenuTile: View {
     }
 }
 
-// MARK: - A screen (ledger A29)
+// MARK: - A screen (ledger A29, I48)
 
-/// A pushed screen: a pinned bar carrying only the way back (and, when
-/// there is one, an action on the right), then the page — a display title,
-/// a lede in the muted colour, and the content — on the room's ground.
-/// No icons, no system bar; the title is on the page where a book would
-/// put it, not in the chrome.
-///
-/// The bar is the scroll's own, not a row above it (I44). Stood above it,
-/// the scroll's top edge touched no bar and no safe area, so the system
-/// had nothing to soften there, and a tile scrolled up was cut straight
-/// across 52 points under the clock, mid-word: the one hard edge on a
-/// phone whose reading page lets its words go softly under the status
-/// bar. Held as the scroll's bar, the page passes under the way back on
-/// that same soft edge. The bar keeps its 52 points, and the Text screen
-/// pins its strip of the page at that depth.
-struct RibbonScreen<Content: View, Actions: View>: View {
+/// A pushed page: its title, a line under it, and the content on the
+/// ground, with the round way back at the foot, where the thumb is.
+struct RibbonScreen<Content: View>: View {
     var title: String
     var lede: String?
     var onBack: (() -> Void)?
-    var actions: Actions
     var content: Content
 
-    init(
-        title: String, lede: String? = nil, onBack: (() -> Void)? = nil,
-        @ViewBuilder actions: () -> Actions, @ViewBuilder content: () -> Content
-    ) {
+    init(title: String, lede: String? = nil, onBack: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
         self.lede = lede
         self.onBack = onBack
-        self.actions = actions()
         self.content = content()
     }
 
@@ -529,63 +499,69 @@ struct RibbonScreen<Content: View, Actions: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title)
-                    .font(RibbonType.display(30))
+                    .font(RibbonType.displayMedium(40))
                     .foregroundStyle(Palette.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 if let lede {
                     Text(lede)
-                        .font(RibbonType.ui(15))
-                        .foregroundStyle(Palette.muted)
+                        .font(RibbonType.ui(18))
+                        .foregroundStyle(PageInk.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 6)
                 }
                 content
                     .padding(.top, 24)
             }
-            // As wide as the column whatever is in it. A page with little on
-            // it — a person who has left nothing yet — was as narrow as its
-            // longest line, and the column centred it: its title and face
-            // stood a third of the way across, where every other page starts
-            // at the margin (I45).
+            // As wide as the column whatever is in it (I45).
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, RibbonShape.screenMargin)
-            .padding(.bottom, 40)
+            .padding(.top, 24)
+            .padding(.bottom, 24)
             .readableColumn()
         }
+        .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        // Soft, by name: left to itself the system judged a bar with a
-        // control in it worth its hard edge — a lighter band with a rule
-        // under it, the cut this was meant to take away (I44).
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        // At rest the page starts where it did, under the bar; scrolled,
-        // it passes beneath it on the system's soft edge (I44).
-        .safeAreaBar(edge: .top, spacing: 0) {
-            HStack(spacing: 0) {
-                if let onBack {
-                    BackChevron(action: onBack)
-                } else {
-                    Color.clear.frame(width: 44, height: 44)
-                }
-                Spacer()
-                actions
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 52)
-            // All of the bar is the bar's, as it was when it stood above
-            // the page: a tap between the way back and the action does not
-            // reach a tile passing under it half seen.
-            .contentShape(Rectangle())
-        }
-        // A page's tiles are glass (I47), as the foot of the room is.
-        .environment(\.tileFinish, .glass)
+        .clearOfTheClock()
+        .wayBack(onBack)
         .room()
         .toolbar(.hidden, for: .navigationBar)
     }
 }
 
-extension RibbonScreen where Actions == EmptyView {
-    init(title: String, lede: String? = nil, onBack: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
-        self.init(title: title, lede: lede, onBack: onBack, actions: { EmptyView() }, content: content)
+extension View {
+    /// A page that scrolls goes under the clock without being read through
+    /// it: the ground, up to where the page begins.
+    func clearOfTheClock() -> some View {
+        safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: 0).background(Palette.ground, ignoresSafeAreaEdges: .top)
+        }
+    }
+
+    /// The round way back at the foot of a page, and the page going into the
+    /// dark before it reaches it.
+    @ViewBuilder
+    func wayBack(_ action: (() -> Void)?, label: String = Copy.back) -> some View {
+        if let action {
+            safeAreaInset(edge: .bottom, alignment: .leading, spacing: 0) {
+                RoundControl(symbol: "chevron.left", label: label, action: action)
+                    .padding(.leading, PageInk.margin)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background {
+                        LinearGradient(
+                            stops: [
+                                .init(color: Palette.ground.opacity(0), location: 0),
+                                .init(color: Palette.ground, location: 0.45),
+                            ],
+                            startPoint: .top, endPoint: .bottom)
+                            .padding(.top, -28)
+                            .ignoresSafeArea(edges: .bottom)
+                            .allowsHitTesting(false)
+                    }
+            }
+        } else {
+            self
+        }
     }
 }

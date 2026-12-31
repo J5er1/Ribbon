@@ -9,7 +9,8 @@
 // installs it finds their room already there); a name and, if they like, a
 // face; then the room. The states are S16's too: expired, room full,
 // already a member (straight in), and signed in as someone else — which is
-// offered as a choice and never joined silently.
+// offered as a choice and never joined silently. And one since (A79): a link
+// into a group asks, and somebody there lets you in.
 //
 // The words are the app's own strings (Copy.swift), because a joiner who
 // meets both should not meet two voices. Nothing here explains Ribbon,
@@ -27,7 +28,10 @@
     wants: (name) => `${name} wants to read with you.`,
     joiningAs: (name) => `You'll join as ${name}.`,
     expired: "This invite has expired. Ask for a new one.",
-    full: "This room is full. Ask them to start another.",
+    full: "This group is full. Ask them to start another.",
+    askToJoin: "Ask to join",
+    theyLetYouIn: "They'll see your name, and let you in.",
+    asked: (name) => `${name || "Someone in the group"} will see your name and let you in. Open this link again once they have.`,
     notFound: "That invite isn't there any more. Ask for a new one.",
     codeWrong: "That code didn't work. Try again, or send a new one.",
     unreachable: "Can't reach Ribbon right now.",
@@ -136,11 +140,22 @@
   let preview = null;
 
   const loadPreview = async () => {
+    // A project from before A79 has only the older function, and answers the
+    // newer one with a 404.
+    let ask = "invite_details";
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const answer = await call("/rest/v1/rpc/invite_preview", {
+      let answer = await call(`/rest/v1/rpc/${ask}`, {
         method: "POST",
         body: { invite_token: token },
+        session,
       }).catch(() => null);
+      if (answer && answer.status === 404) {
+        ask = "invite_preview";
+        answer = await call(`/rest/v1/rpc/${ask}`, {
+          method: "POST",
+          body: { invite_token: token },
+        }).catch(() => null);
+      }
       if (answer && answer.ok) {
         const rows = Array.isArray(answer.data) ? answer.data : [answer.data];
         return rows[0] || "missing";
@@ -150,7 +165,8 @@
     return null;
   };
 
-  /** A member already: the invite row is readable only to its room. */
+  /** A member already, as the older function could not say: the invite row
+      is readable only to its room. */
   const alreadyIn = async () => {
     if (!session) return false;
     const rows = await call(`/rest/v1/invites?id=eq.${token}&select=room_id`, { session }).catch(() => null);
@@ -191,13 +207,20 @@
 
   // ------------------------------------------------------------ the join
 
+  const waiting = () => {
+    $("asked-line").textContent = COPY.asked(firstName(preview && preview.inviter_name));
+    show("asked");
+  };
+
   const enter = async () => {
     show("joining");
-    const joined = await call("/rest/v1/rpc/accept_invite", {
+    const use = (name) => call(`/rest/v1/rpc/${name}`, {
       method: "POST",
       body: { invite_token: token },
       session,
     }).catch(() => null);
+    let joined = await use("use_invite");
+    if (joined && joined.status === 404) joined = await use("accept_invite");
     if (!joined) {
       show("invite");
       say(COPY.unreachable);
@@ -216,6 +239,10 @@
       show("invite");
       say(COPY.unreachable);
       return;
+    }
+    if (joined.data && typeof joined.data === "object") {
+      if (!joined.data.joined) return waiting();
+      return room(String(joined.data.room_id));
     }
     await room(String(joined.data));
   };
@@ -437,7 +464,7 @@
     const [found, member] = await Promise.all([loadPreview(), alreadyIn()]);
 
     // Already a member: straight in, whatever else is true of the invite.
-    if (member) {
+    if (member || (found && found.member)) {
       await enter();
       return;
     }
@@ -449,6 +476,13 @@
       preview = found;
       if (preview.expired) return end(COPY.expired);
       if (preview.full) return end(COPY.full);
+      if (preview.asked) return waiting();
+      if (preview.asks) {
+        $("join-btn").textContent = COPY.askToJoin;
+        $("join-as-btn").textContent = COPY.askToJoin;
+        $("asks-line").textContent = COPY.theyLetYouIn;
+        $("asks-line").hidden = false;
+      }
       const first = firstName(preview.inviter_name);
       if (first) {
         $("invite-line").textContent = COPY.wants(first);

@@ -16,10 +16,14 @@ What the schema enforces structurally (see the comments in the SQL):
 - **Paused rooms read, never write.** Insert policies on notes,
   highlights, fuel and voice-note storage check `room_is_paused`;
   selects never do (§2.5, §14.3).
-- **Joining is a capability.** Invites accept through
-  `accept_invite(token)`; `invite_preview(token)` is deliberately
+- **Joining is a capability, and a small one (A79).** A link is used through
+  `use_invite(token)`, which seats the one person a couple's link is for and
+  otherwise leaves an ask; `invite_details(token)` is deliberately
   anon-callable so the S16 screen can show who is inviting before any
-  account exists.
+  account exists. `accept_invite` and `invite_preview` are what apps from
+  before it call. A room's `door` is set by `set_door` alone, somebody is
+  taken out by `remove_from_room`, and links end by `renew_invite`.
+  `supabase/tests/run.sh` checks all of it on a throwaway Postgres.
 - **The room's live channel is a room's, not the world's.**
   `20260914120000_ribbon_realtime_room_channel.sql` puts the same
   membership rule on `realtime.messages` that every table already has, so
@@ -89,7 +93,9 @@ else's in the room. The clients (`SupabaseClient.swift`,
 `SupabaseClient.kt`) speak to auth, PostgREST, and storage; `RoomChannel`
 holds one authenticated Realtime channel per room, carrying the presence
 roster, thinking-of-you, and the contentless nudge that tells the other
-phones to pull.
+phones to pull. The database speaks on it too: a mark or a note written,
+edited or deleted sends `row_changed`, which names the row and nothing in
+it (`20261230070000_ribbon_a_mark_lands_live.sql`).
 
 `email-templates/otp.html` is the on-brand sign-in email — paste it into
 the dashboard at Authentication → Emails → Magic Link, the template

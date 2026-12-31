@@ -2,9 +2,8 @@ import SwiftUI
 import RibbonCore
 
 // The book's ribbon (I47). It is the room's ribbon pulled up out of the
-// foot, and it stays: it comes out from under the book's leather head at the
-// top of the screen, as it comes out of the foot in the room, and hangs down
-// the page in the gap between the notes' marks and the words, its tail on
+// foot, and it stays: it hangs over the top edge of the screen, as it does at
+// home, down the page's margin outside the notes' marks (I48), its tail on
 // the reading line — the line your place is read from, so the ribbon is
 // always at where you are. Pull it down, anywhere along it, and the page
 // comes down with it, back to the room: the way in, reversed. Tap it, or
@@ -49,20 +48,18 @@ struct PageRibbon: View {
     static let slack: CGFloat = 34
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The room's ribbon, near enough: as wide as the gap between the
-    /// notes' marks and the words allows (the owner found the first one, at
-    /// 12, did not match the room's).
-    static let width: CGFloat = 16
+    /// Narrow enough to lie in the margin and never touch the words.
+    static let width: CGFloat = 9
 
     /// Where the ribbon hangs on a screen this size: its centre across, in
-    /// the page's gutter just before the words; its top, out from under the
-    /// leather head; and its tail, at the reading line (the upper third,
-    /// just above, as a landed verse rests). The root's flight lands on the
-    /// same place.
+    /// the margin, clear of the notes' marks; its top, over the edge of the
+    /// screen; and its tail, at the reading line (the upper third, just
+    /// above, as a landed verse rests). The root's flight lands on the same
+    /// place.
     static func place(screen: CGSize, safeTop: CGFloat, columnWidth: CGFloat, margin: CGFloat) -> (x: CGFloat, top: CGFloat, tail: CGFloat) {
         let width = columnWidth > 0 ? columnWidth : min(screen.width, 680)
         let column = (screen.width - width) / 2
-        return (column + margin + 25, LeatherHead.height(safeTop: safeTop) - 2, safeTop + screen.height * 0.3 - 6)
+        return (column + margin + 11, -8, safeTop + screen.height * 0.3 - 6)
     }
 
     /// The window the page lies in: its size, and how far down the clock
@@ -95,6 +92,9 @@ struct PageRibbon: View {
             let toward = reduceMotion ? 0 : -atan2(tug.width, reach) * 180 / .pi
             let give = reduceMotion ? 0 : min(max(tug.height, 0), Self.slack) * 0.25
             ZStack(alignment: .topLeading) {
+                // The words go into the dark before they reach the clock.
+                PageHead()
+                    .frame(width: screen.width, height: PageHead.height(safeTop: safeTop))
                 SatinRibbon()
                     .frame(width: Self.width, height: place.tail + dip + give - place.top)
                     .rotationEffect(.degrees(min(14, max(-14, toward))), anchor: .top)
@@ -104,9 +104,6 @@ struct PageRibbon: View {
                     .offset(x: place.x - Self.width / 2, y: place.top)
                     .opacity(hidden ? 0 : 1)
                     .allowsHitTesting(false)
-                // The head it comes out from under.
-                LeatherHead()
-                    .frame(width: screen.width, height: LeatherHead.height(safeTop: safeTop))
                 // All of it is the handle, not just its tail: a band down
                 // its length, clear of the notes' marks to one side and no
                 // more than the first of the words on the other, and a wider
@@ -178,8 +175,8 @@ private struct RibbonHold: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.addRect(CGRect(
-            x: x - PageRibbon.width / 2 - 2, y: top,
-            width: PageRibbon.width + 4, height: max(0, tail - top)))
+            x: x - 11, y: top,
+            width: 22, height: max(0, tail - top)))
         path.addRect(CGRect(x: x - 22, y: tail - 44, width: 44, height: 64))
         return path
     }
@@ -213,7 +210,7 @@ struct RibbonListSheet: View {
                         .foregroundStyle(Palette.text)
                         .accessibilityAddTraits(.isHeader)
                     Text(Copy.ribbonListLede)
-                        .font(RibbonType.ui(15))
+                        .font(RibbonType.ui(16))
                         .foregroundStyle(Palette.muted)
                 }
                 .padding(.top, 30)
@@ -227,7 +224,7 @@ struct RibbonListSheet: View {
                     .padding(.top, 30)
                 if here.isEmpty {
                     Text(Copy.nothingLeftInThisChapterYet)
-                        .font(RibbonType.ui(15))
+                        .font(RibbonType.ui(16))
                         .foregroundStyle(Palette.muted)
                         .padding(.vertical, 10)
                 } else {
@@ -261,7 +258,7 @@ struct RibbonListSheet: View {
     }
 
     private func label(_ text: String) -> some View {
-        SmallCaps(text, size: 12)
+        QuietLine(text)
             .padding(.bottom, 6)
             .accessibilityAddTraits(.isHeader)
     }
@@ -292,7 +289,7 @@ struct RibbonListSheet: View {
                         Text(mine ? Copy.you : person.map { firstName($0.name) } ?? "")
                             .font(RibbonType.ui(16))
                             .foregroundStyle(Palette.text)
-                        SmallCaps(placeLine(place, reading: live.map { !$0.isIdle } ?? false), size: 11)
+                        QuietLine(placeLine(place, reading: live.map { !$0.isIdle } ?? false))
                     }
                     Spacer(minLength: 8)
                     if place != nil { chevron }
@@ -319,7 +316,7 @@ struct RibbonListSheet: View {
                     Text(Copy.theRibbon)
                         .font(RibbonType.ui(16))
                         .foregroundStyle(Palette.text)
-                    SmallCaps("\(reference(address)) · \(Copy.whereItWasLeft(by: by))", size: 11)
+                    QuietLine("\(reference(address)) · \(Copy.whereItWasLeft(by: by))")
                 }
                 Spacer(minLength: 8)
                 chevron
@@ -389,11 +386,11 @@ struct RibbonListSheet: View {
             let words = note.kind == .written ? note.body : note.transcript
             Button { onGo(mark.address) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    SmallCaps(verse, size: 12, color: Palette.chartreuse.opacity(0.85))
+                    QuietLine(verse, color: Palette.chartreuse.opacity(0.85))
                         .frame(width: 40, alignment: .leading)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(Copy.noteBy(name(of: note.authorID), voice: note.kind == .voice))
-                            .font(RibbonType.ui(15))
+                            .font(RibbonType.ui(16))
                             .foregroundStyle(Palette.text)
                         if found, let words, !words.isEmpty {
                             Text(words)
@@ -401,7 +398,7 @@ struct RibbonListSheet: View {
                                 .foregroundStyle(Palette.muted)
                                 .lineLimit(2)
                         } else if !found {
-                            SmallCaps(Copy.waitingAtTheVerse, size: 11, color: ink(of: note.authorID))
+                            QuietLine(Copy.waitingAtTheVerse, color: ink(of: note.authorID))
                         }
                     }
                     Spacer(minLength: 8)
@@ -418,7 +415,7 @@ struct RibbonListSheet: View {
             let color = highlight.ink.color
             Button { onGo(mark.address) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    SmallCaps(verse, size: 12, color: Palette.chartreuse.opacity(0.85))
+                    QuietLine(verse, color: Palette.chartreuse.opacity(0.85))
                         .frame(width: 40, alignment: .leading)
                     VStack(alignment: .leading, spacing: 3) {
                         if let words {
@@ -432,7 +429,7 @@ struct RibbonListSheet: View {
                                         .fill(color.opacity(0.18)))
                                 .padding(.horizontal, -4)
                         }
-                        SmallCaps(Copy.highlightedBy(name(of: highlight.authorID)), size: 11)
+                        QuietLine(Copy.highlightedBy(name(of: highlight.authorID)))
                     }
                     Spacer(minLength: 8)
                     chevron

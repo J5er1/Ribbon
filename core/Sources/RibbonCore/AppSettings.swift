@@ -23,15 +23,19 @@ public struct RoomNotificationPrefs: Codable, Hashable, Sendable {
     public var cardsOpen: Bool
     public var whenTheyOpenTheBook: Bool
     public var thinkingOfYou: Bool
+    /// Asked to read tonight, or told yes (A77).
+    public var readTonight: Bool
 
     public init(
         notesLeft: Bool = true, cardsOpen: Bool = true,
-        whenTheyOpenTheBook: Bool = false, thinkingOfYou: Bool = true
+        whenTheyOpenTheBook: Bool = false, thinkingOfYou: Bool = true,
+        readTonight: Bool = true
     ) {
         self.notesLeft = notesLeft
         self.cardsOpen = cardsOpen
         self.whenTheyOpenTheBook = whenTheyOpenTheBook
         self.thinkingOfYou = thinkingOfYou
+        self.readTonight = readTonight
     }
 
     /// Spelled out: these are the names in every file already saved. A
@@ -41,6 +45,7 @@ public struct RoomNotificationPrefs: Codable, Hashable, Sendable {
         case cardsOpen = "cardsOpen"
         case whenTheyOpenTheBook = "whenTheyOpenTheBook"
         case thinkingOfYou = "thinkingOfYou"
+        case readTonight = "readTonight"
     }
 
     /// A room's switches from before a switch existed keep their own, and
@@ -55,6 +60,7 @@ public struct RoomNotificationPrefs: Codable, Hashable, Sendable {
         cardsOpen = read(.cardsOpen, cardsOpen)
         whenTheyOpenTheBook = read(.whenTheyOpenTheBook, whenTheyOpenTheBook)
         thinkingOfYou = read(.thinkingOfYou, thinkingOfYou)
+        readTonight = read(.readTonight, readTonight)
     }
 }
 
