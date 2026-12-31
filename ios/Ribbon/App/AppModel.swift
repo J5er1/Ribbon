@@ -39,6 +39,8 @@ struct HeardReading {
     var translation: TranslationID? = nil
     var word: Int? = nil
     var wordsSource: String? = nil
+    /// Whose hand their page is in (A82). Nil from a build that doesn't say.
+    var lead: PageLead? = nil
 }
 
 @MainActor
@@ -113,6 +115,24 @@ final class AppModel {
         pretending = true
     }
     private var pretending = false
+
+    /// Maya scrolls from the page you are on into the next chapter, as her
+    /// phone would say it, and this page goes with her or it doesn't.
+    func pretendTheyScroll() async {
+        guard let them = presentPeople.first else { return }
+        followingPersonID = them.id
+        try? await Task.sleep(for: .seconds(0.5))
+        let places = [(2, 5), (2, 8), (2, 11), (2, 14), (2, 17), (2, 20), (2, 23), (3, 2), (3, 5), (3, 9)]
+        for (index, place) in places.enumerated() {
+            heardReading(
+                them.id, source: "sample", book: "RUT",
+                report: ReadingReport(
+                    at: ReadingPoint(chapter: place.0, verse: place.1), settled: index == places.count - 1,
+                    received: Date()),
+                translation: nil, word: nil, wordsSource: nil, lead: PageLead(turn: 2, by: them.id))
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+    }
 #endif
 
     init(state: AppState, store: LocalStore, presence: PresenceService) {
@@ -209,10 +229,10 @@ final class AppModel {
                     self.listeningHeard[personID] = place.map { (at: $0, said: Date()) }
                 case .turns(let personID, let turns):
                     self.turnsHeard[personID] = turns.map { (turns: $0, said: Date()) }
-                case .reading(let personID, let source, let book, let report, let translation, let word, let wordsSource):
+                case .reading(let personID, let source, let book, let report, let translation, let word, let wordsSource, let lead):
                     self.heardReading(
                         personID, source: source, book: book, report: report,
-                        translation: translation, word: word, wordsSource: wordsSource)
+                        translation: translation, word: word, wordsSource: wordsSource, lead: lead)
                 }
             }
         }
@@ -253,7 +273,7 @@ final class AppModel {
     /// page back from chapter 6 every twenty seconds.
     private func heardReading(
         _ personID: UUID, source: String, book: String, report: ReadingReport,
-        translation: TranslationID?, word: Int?, wordsSource: String?
+        translation: TranslationID?, word: Int?, wordsSource: String?, lead: PageLead?
     ) {
         speaksReading.insert(personID)
         let current = readingHeard[personID]
@@ -267,7 +287,7 @@ final class AppModel {
         }
         readingHeard[personID] = HeardReading(
             book: book, source: source, report: report, fromPresence: false, lastSaid: lastSaid,
-            translation: translation, word: word, wordsSource: wordsSource)
+            translation: translation, word: word, wordsSource: wordsSource, lead: lead)
     }
 
     /// The roster arrived. Whoever has left takes what was heard about

@@ -277,10 +277,8 @@ private struct OpenBook: View {
                 Bookplate(title: action, tone: .cloth, dot: here.map { model.ribbonInk(of: $0.id, in: room).color }) {
                     guard let here else { return onOpen(reading, nil) }
                     // Opened in their book, at their place, and kept with
-                    // them, as tapping their face in the book does. Unless
-                    // they are with you already: two pages each following
-                    // the other have nobody to go after.
-                    if !model.isWithMe(here) { model.followingPersonID = here.id }
+                    // them, as tapping their face in the book does.
+                    model.followingPersonID = here.id
                     onOpen(model.reading(with: here, in: room) ?? reading, nil)
                 }
                 if let other = otherWay {
@@ -346,9 +344,7 @@ private struct OpenBook: View {
     /// The other thing you might do: your own place, when the button goes
     /// to theirs, or the ribbon, when it is somewhere else.
     private var otherWay: (title: String, place: ReadingPlace?)? {
-        if let here {
-            // They are with you: the button opens your place as it is.
-            if model.isWithMe(here), model.reading(with: here, in: room).map({ $0.id == reading.id }) ?? true { return nil }
+        if here != nil {
             return (Copy.orOpenMyPlace("\(mine.chapter):\(mine.verse)"), nil)
         }
         guard let ribbon = model.ribbonWorthOffering(in: reading) else { return nil }

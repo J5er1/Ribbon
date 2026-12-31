@@ -5488,9 +5488,42 @@ A81. **Following each other, where it could not work (the iPhone alone).**
       - **A book opened over another took you out of the room.** The page
         going withdrew you after the one coming had announced you, and ended
         the server's word that you are reading. Only the last page says it.
-      What is left is how following feels: the page moves in steps on a guess,
-      so a short scroll moves nothing and a still reader's follower moves
-      alone. That is a change of design, and is the owner's to choose.
+      What was left was how following feels: the page moved in steps on a
+      guess, so a short scroll moved nothing and a still reader's follower
+      moved alone. The owner chose what it should be instead: A82.
+
+A82. **One shared page (the iPhone alone).** Asked how two pages should move
+      when they read together, the owner chose, of what was put to them, *"One
+      shared page"*: *"Either of you scrolls and both pages move right away to
+      the same verse. The screen says you're together, with one tap to read on
+      your own."* It replaces, on the iPhone, §4.2's follower and leader and
+      everything A58–A64 built to guess where a reader had got to.
+      - **Whoever scrolls last has the page.** Each taking of it is a turn, a
+        number one past the latest heard, and the higher turn wins on both
+        phones; two taken at once are settled by whose they are. The rule is
+        `SharedPage`, in the core, with its tests.
+      - **It moves with the scroll, not after it.** A page being scrolled says
+        its line four times a second while somebody is with it, instead of
+        once, and says it again at rest. Nothing is guessed, so a page nobody
+        moves is still. Under reduce motion and VoiceOver it goes once the
+        other has stopped.
+      - **Coming to somebody brings them too.** Tapping a portrait, or "Read
+        with" on Home, puts both on one page, both ways. A81's Home, which
+        would not follow somebody already with you, follows them again. Not
+        while they read aloud, take turns or read quietly.
+      - **Scrolling never ends it.** The rubber band is gone. A bar at the
+        foot says who you are with; "Read on my own" ends it on both phones,
+        and so do reading aloud, taking turns and opening your own place.
+        Choosing a chapter, the ribbon or Go on takes you both.
+      - **What stayed.** Being carried still feeds no fire (§4.2); the place
+        you are carried to is now kept as yours. "Back to where you were"
+        is still offered for two minutes.
+      - **The wire.** `reading` carries two more keys, `turn` and `by`. A
+        phone that does not know them reads the rest as before, and Android
+        follows as it did.
+      - **Swift alone**, as A77 and A80 are. In a group of three or more each
+        person is with one other, and a third who joins is not joined back by
+        somebody already with another.
 
 ## iOS (phase four): the second pass
 

@@ -183,8 +183,7 @@ struct ReadingScreen: View {
     /// The landing's next move, for the ScrollViewReader to make.
     @State private var landingMove: LandingMove?
     /// Makes the moves inside a chapter — a landing's second half, a
-    /// follow's step, the rubber band's return — on the scroll view itself,
-    /// by the distance measured from the chapter's frame (I40).
+    /// follow's step — on the scroll view itself, by the distance measured from the chapter's frame (I40).
     @State private var pageScroller = PageScroller()
     /// Where a scroll to `.top` really puts a view, in the `.scrollView`
     /// space the page measures itself in: the safe area, give or take. Read
@@ -390,10 +389,10 @@ struct ReadingScreen: View {
                                 nextChapterTitle: book?.chapterHeading(n + 1) ?? "\(n + 1)",
                                 // Under reduce motion the page does not fly a
                                 // chapter's length: it is simply there (§11).
-                                // Going on is your own move, and a follow
-                                // ends before it.
+                                // Going on is your own move, and whoever
+                                // is with you comes too.
                                 onContinue: {
-                                    endFollow()
+                                    lead()
                                     endLanding()
                                     pageScroller.stop()
                                     withAnimation(RibbonMotion.settle(still: reduceMotion)) { proxy.scrollTo(n + 1, anchor: .top) }
@@ -464,13 +463,8 @@ struct ReadingScreen: View {
                 // mark, a long press to select — only holds the follow still
                 // while it is there. A selection, once made, holds it for as
                 // long as it is up (`pageIsBusy`).
-                if newPhase == .tracking, oldPhase == .idle { followState.restAtTouch = restingPlace() }
                 if newPhase == .interacting, oldPhase != .interacting { gestureBegan() }
-                if oldPhase == .interacting, newPhase != .interacting { gestureEnded() }
-                if newPhase == .idle {
-                    followState.restAtTouch = nil
-                    settleSoon()
-                }
+                if newPhase == .idle { settleSoon() }
             }
             .onAppear {
                 let position = address(of: openAt)
@@ -485,6 +479,8 @@ struct ReadingScreen: View {
                     model.followingInto = nil
                     if openAt == nil { model.followingPersonID = them }
                 }
+                followState.shared = SharedPage(
+                    me: model.me?.id ?? UUID(), joining: model.followingPersonID != nil)
                 // On the verse, not the top of its chapter (deviation 7,
                 // I30), or on the card. The page is rising while this
                 // happens, so the moves are made without animation: it
@@ -616,10 +612,10 @@ struct ReadingScreen: View {
                 // notification tapped over the page (S19). This page used to
                 // stay where it was. It goes there now as it would have
                 // opened there: at once, the way Android has always taken
-                // it. Going somewhere is your own move, so a follow ends
-                // (§4.2).
+                // it. Going somewhere is your own move, and whoever is with
+                // you comes too (A82).
                 guard let target else { return }
-                endFollow()
+                lead()
                 go(to: target, opening: false)
             }
             .task(id: followKey) {
@@ -708,6 +704,7 @@ struct ReadingScreen: View {
                         .transition(.opacity)
                 }
             }
+            .onChange(of: model.presentPeople, initial: true) { _, _ in noticeCompany() }
             // The thread is drawn in and let go of, never switched: it
             // fades both ways, reduce motion or not.
             .animation(RibbonMotion.arrive, value: model.followingPersonID != nil)
@@ -792,6 +789,7 @@ struct ReadingScreen: View {
                         of: chapter, in: reading.bookID, by: scene == .turns ? .passage : .part,
                         people: [me, other], from: scene == .turns ? 0 : 1))
                 }
+            case .onePage: await model.pretendTheyScroll()
             case .laid: land(at: verse, animated: false); model.layTheRibbon(in: reading, at: verse)
             default: break
             }
@@ -803,7 +801,7 @@ struct ReadingScreen: View {
                 onGo: { address in
                     original = nil
                     clearSelection()
-                    endFollow()
+                    lead()
                     land(at: address, animated: true)
                 },
                 onClose: { original = nil })
@@ -811,9 +809,9 @@ struct ReadingScreen: View {
         .sheet(isPresented: $showChapters) {
             ChaptersSheet(reading: reading, currentChapter: currentChapter) { chapter in
                 showChapters = false
-                // A chapter chosen is your own going somewhere: a follow ends
-                // before the page moves.
-                endFollow()
+                // A chapter chosen is your own going somewhere, and whoever
+                // is with you comes too.
+                lead()
                 scrollCommand = chapter
             }
         }
@@ -823,8 +821,9 @@ struct ReadingScreen: View {
                 translation: translation
             ) { address in
                 showRibbonList = false
-                // Going there is your own move: a follow ends first.
-                endFollow()
+                // Going there is your own move, and whoever is with you comes
+                // too.
+                lead()
                 land(at: address, animated: true)
             }
         }
@@ -1396,6 +1395,12 @@ struct ReadingScreen: View {
                             listen(with: one.person, at: one.at)
                         }
                     }
+                    if let id = model.followingPersonID {
+                        TogetherBar(
+                            room: room, person: id, isHere: followedIsHere,
+                            onAlone: { withAnimation(RibbonMotion.arrive) { endFollow() } })
+                            .transition(.opacity)
+                    }
                     footBar
                 }
             }
@@ -1884,33 +1889,35 @@ struct ReadingScreen: View {
         recordFuel(at: latestAddress)
         model.followingPersonID = person.id
         followEpoch += 1
-        followState.band = .unused
-        // "Ruth is with you" is the other end of this, and it only ever
-        // appears because the follow travels: without this the flag was set
-        // on this phone and never left it.
+        followState.cameToMe = false
+        followState.mutual = false
+        followState.shared.join()
+        // Their phone hears it from yours, and comes with you as you come
+        // with it.
         presentHere(activity: true)
+        sayWhereImReading(settled: true)
     }
 
-    /// The one way a follow ends (§4.2): your own scroll after the rubber
-    /// band, a chapter chosen, going on at a passage end, a named place,
-    /// closing the book, their portrait tapped again, or a scroll VoiceOver
-    /// or a keyboard made for you. No dialog, no words, no haptic — you just
-    /// have your own scroll back, and for two minutes from now a quiet way
-    /// back to where you were before it.
+    /// The one way being together ends (A82): "Read on my own", their
+    /// portrait tapped again, reading aloud, closing the book — or their
+    /// doing one of those. Scrolling never ends it. For two minutes from now
+    /// there is a quiet way back to where you were before it.
     ///
     /// `telling` is false when the book is closing: leaving it is the
     /// untrack, which says this and more.
     private func endFollow(telling: Bool = true) {
-        guard model.followingPersonID != nil else { return }
+        guard let person = model.followingPersonID else { return }
         model.followingPersonID = nil
-        followState.band = .unused
+        followState.parted = (person: person, at: Date())
+        followState.cameToMe = false
+        followState.mutual = false
+        lead()
         if let offer = followBackOffer {
             withAnimation(RibbonMotion.arrive) {
                 followBackOffer = (offer.address, Date().addingTimeInterval(120))
             }
         }
-        // Being carried saved nothing on the way (§4.2): where the follow
-        // left you is kept now, once.
+        // Where it left you is where you are.
         if let latestAddress, latestAddress != model.myPosition(in: reading) {
             model.savePosition(reading: reading, address: latestAddress)
         }
@@ -1933,16 +1940,15 @@ struct ReadingScreen: View {
 
     // MARK: Following (§4.2)
 
-    /// Following is a thread, not a jump: "Your scroll is theirs."
+    /// One page between two people (A82): either of them scrolls, and both
+    /// pages go.
     ///
-    /// One loop for as long as the follow lasts, a tick every quarter of a
-    /// second. Each tick gives the guess whatever their phone has said
-    /// since, asks it where they are reading now, finds that place on this
-    /// page — set at this phone's width and size — and lets FollowCarriage
-    /// decide: hold still while they read down the screen, step when they
-    /// have read on, fly when the place isn't laid out here yet. It used to
-    /// carry the page only when their chapter changed, and sat you at the
-    /// top of it while they read on down.
+    /// One loop for as long as they are together, ten ticks a second. Each
+    /// gives `SharedPage` whatever their phone has said since, and moves
+    /// this page to where theirs is: the same words on the same line, set at
+    /// this phone's width and size. It goes with their scroll as it happens
+    /// and rests where it rests. Nothing is guessed: a page nobody has moved
+    /// does not move.
     ///
     /// Nothing the loop keeps is state the body reads. Only a move itself
     /// redraws the page, once, when there is somewhere to go.
@@ -1954,16 +1960,15 @@ struct ReadingScreen: View {
             if followState.run === run { followState.run = nil }
         }
         while !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(250))
+            try? await Task.sleep(for: .milliseconds(100))
             guard !Task.isCancelled, model.followingPersonID == person else { return }
-            followTick(run, epoch: key.epoch)
+            followTick(run)
         }
     }
 
-    private func followTick(_ run: FollowRun, epoch: Int) {
+    private func followTick(_ run: FollowRun) {
         let now = Date()
-        // Gone from the room: the follow holds, and the guess starts again
-        // from whatever they say when they are back.
+        // Gone from the room: the page is held for when they are back.
         guard let them = model.presentPeople.first(where: { $0.id == run.person }) else {
             run.forget(at: now)
             return
@@ -1983,136 +1988,127 @@ struct ReadingScreen: View {
                 Task { await model.presence.askAgain() }
             }
         }
-        let chapterCount = book?.chapterCount ?? 1
         if let heard = model.heard(from: run.person), run.takes(heard) {
             run.fed = heard.report.received
-            if heard.book == reading.bookID {
-                var report = onThisPage(heard)
-                // The same line again — their phone saying it every so
-                // often while they read down a still screen — is set where
-                // it was set the first time. It can come out somewhere else
-                // now: heard before this page held their chapter, it kept
-                // the share of the verse they said; their words, once the
-                // chapter is here, put it a few words on. Given as it now
-                // comes out, a line that has not moved was a move, and
-                // taught the guess a scroll of a few words.
-                if report.settled, let last = run.heardLine, last.page == translation,
-                   last.word == heard.word, PagePoint.same(heard.report.at, last.at) {
-                    report.at = last.onThisPage
-                } else {
-                    run.heardLine = (at: heard.report.at, word: heard.word, page: translation, onThisPage: report.at)
-                }
-                feed(report, fromPresence: heard.fromPresence, to: run, chapterCount: chapterCount)
-            }
-        } else if run.fed == nil, now.timeIntervalSince(run.startedAt) >= FollowRun.waitForTheirLine,
+            if heard.book == reading.bookID { hear(heard, run: run) }
+        } else if run.fed == nil, followState.shared.isJoining,
+                  now.timeIntervalSince(run.startedAt) >= FollowRun.waitForTheirLine,
                   let there = them.position, there.bookID == reading.bookID {
-            // Nothing yet this run can take. A line kept from well before it
-            // began is where they were — an earlier follow's, from a phone
-            // that stopped sending when it ended — so the page has waited a
-            // moment for the one their phone sends on seeing you follow. It
-            // has not come: their presence, where it says they are now,
-            // will do until it does. Marked as taken from when the follow
-            // began, so a line already on its way is still taken.
+            // The line their phone sends on seeing you come has not arrived.
+            // Their presence, where it says they are, will do until it does.
             run.fed = run.startedAt
-            let report = ReadingReport(
-                at: ReadingPoint(chapter: there.chapter, verse: there.verse), settled: true, received: now)
-            feed(report, fromPresence: true, to: run, chapterCount: chapterCount)
+            hear(
+                HeardReading(
+                    book: there.bookID, source: "",
+                    report: ReadingReport(
+                        at: ReadingPoint(chapter: there.chapter, verse: there.verse), settled: true, received: now),
+                    fromPresence: true, lastSaid: [:]),
+                run: run)
         }
         // In another book, as far as their presence says: held.
         if let there = them.position, there.bookID != reading.bookID { return }
-        guard let reported = run.estimate.reported else { return }
-        let rulers = run.measure(around: reported.chapter, count: chapterCount, text: { chapterContent($0) })
-        // "Here, but still": the guess stops where it is.
-        if them.isIdle { run.estimate.hold(at: now, rulers: { rulers[$0] }) }
-        guard let guess = run.estimate.point(at: now, rulers: { rulers[$0] }),
-              !pageIsBusy(run, now: now)
-        else { return }
+        guard let target = followState.shared.target, !pageIsBusy(run, now: now) else { return }
+        go(with: target, run: run, now: now)
+    }
 
-        let viewport = viewportHeight
-        let y = screenY(of: guess)
-        if let stuckAt = run.stuckAt {
-            guard let y, abs(y - stuckAt) >= viewport * 0.1 else { return }
-            run.stuckAt = nil
+    private func hear(_ heard: HeardReading, run: FollowRun) {
+        let report = heard.report
+        switch followState.shared.hear(
+            report.at, rest: report.settled, carried: report.carried, lead: heard.lead, from: run.person) {
+        case .nothing:
+            break
+        case .go:
+            run.heard = heard
+            run.tries = 0
+            run.noFlyTo = nil
+        case .tellThem:
+            sayWhereImReading(settled: true)
         }
-        // What their phone actually said, which no step lifts off the top
-        // of the screen — unless it came from presence, which is always a
-        // scroll behind.
-        let reportedY = run.fromPresence ? nil : screenY(of: reported)
-        // A guess run on into the chapter after their line moves the page
-        // only once their line can be measured here: with that chapter still
-        // being set, nothing would hold a step back, and the next chapter's
-        // head came up while they were still at the end of this one.
-        if !run.fromPresence, y != nil, reportedY == nil, guess.chapter != reported.chapter { return }
-        let manner: FollowCarriage.Manner = UIAccessibility.isVoiceOverRunning
-            ? .spoken
-            : (UIAccessibility.isReduceMotionEnabled ? .calm : .moving)
-        if manner != .spoken { run.spokenTo = nil }
-        // Once the guess is on this screen at or below the top line, their
-        // going back is answered: the page shows it. Left standing, it was
-        // taken for a new one whenever their line dipped under the top,
-        // minutes later (A64).
-        if let y, Double(y) >= FollowCarriage.topLine * Double(viewport), run.estimate.wentBackAt != nil {
-            run.backStepAt = now
-        }
-        var wentBack = false
-        if let back = run.estimate.wentBackAt {
-            wentBack = run.backStepAt.map { back > $0 } ?? true
-        }
-        let move = FollowCarriage.move(
-            y: y.map { Double($0) }, reported: reportedY.map { Double($0) },
-            viewport: Double(viewport), minStep: Double(viewport * 0.06),
-            realign: followState.realignedEpoch != epoch, wentBack: wentBack, manner: manner)
-        // The first move of a follow may bring the guess to the line from
-        // inside the band; that first decision is the move, even when it is
-        // to stay — or a hair's drift later would be a one-point step.
-        switch move {
-        case .hold:
-            followState.realignedEpoch = epoch
+    }
+
+    /// Takes the page to where theirs is: the line they are on to the line
+    /// this page reads its own place from.
+    private func go(with said: ReadingPoint, run: FollowRun, now: Date) {
+        let rest = followState.shared.targetIsRest
+        let point = run.heard.flatMap { $0.report.at == said ? onThisPage($0).at : nil } ?? said
+        if UIAccessibility.isVoiceOverRunning {
+            // The page a screen reader is speaking goes only once they have
+            // stopped, as a landing on their verse, which reads itself out.
+            guard rest else { return }
+            followState.shared.arrived()
+            if let last = run.spokenTo, last.chapter == point.chapter, last.verse == point.verse { return }
+            run.spokenTo = (chapter: point.chapter, verse: point.verse)
+            flyTo(point, run: run, now: now, speaking: true)
             return
-        case .step(let distance):
-            followState.realignedEpoch = epoch
-            if distance < 0 { run.backStepAt = now }
-            if manner == .spoken {
-                // A screen reader moves only when their line has left the
-                // screen, and then as a landing on the verse their phone
-                // said — not on a guess — which reads itself out.
-                speakTo(reported, run: run, now: now)
-            } else {
-                // A guess this page hasn't set out yet steps too, as far
-                // as their own line on screen allows.
-                stepPage(by: CGFloat(distance), guessAt: y, run: run, calm: manner == .calm)
-            }
-        case .fly:
-            // Where a flight goes: the guess — or the place their phone
-            // said, read aloud, and whenever the guess has run on into
-            // another chapter. Sent to the next chapter's first words, the
-            // page opened that chapter at its head while they were still
-            // reading the end of this one.
-            let target = manner == .spoken || guess.chapter != reported.chapter ? reported : guess
-            // Their line is set out on this page, only off the screen: a step
-            // brings it to the landing line, part and all. A landing aims at
-            // its verse's first line, and with their line at the foot of a
-            // verse taller than the screen that brought the first line back
-            // every tick and never their line. A chapter a flight could not
-            // reach is reached this way too, once it is set.
-            if manner != .spoken, let there = screenY(of: target) {
-                followState.realignedEpoch = epoch
-                let distance = there - CGFloat(FollowCarriage.landingLine) * viewport
-                guard abs(distance) >= 1 else { return }
-                if distance < 0 { run.backStepAt = now }
-                stepPage(by: distance, guessAt: y, run: run, calm: manner == .calm)
-                return
-            }
-            // A flight barred until they say something new decides nothing:
-            // the first decision is still to come when that chapter is set.
-            guard run.noFlyTo != target.chapter else { return }
-            followState.realignedEpoch = epoch
-            if manner == .spoken {
-                speakTo(target, run: run, now: now)
-            } else {
-                flyTo(target, run: run, now: now, speaking: false)
-            }
         }
+        run.spokenTo = nil
+        // Under reduce motion it goes once they have stopped, as a fade.
+        let calm = UIAccessibility.isReduceMotionEnabled
+        if calm, !rest { return }
+        guard let y = screenY(of: point) else {
+            guard run.noFlyTo != point.chapter else { return }
+            flyTo(point, run: run, now: now, speaking: false)
+            return
+        }
+        // Under way there already.
+        if followState.isGoing(at: now), run.goingTo == point, run.goingToRest == rest { return }
+        let distance = y - viewportHeight * 0.3
+        // There, or as near as the page goes: the foot of the book.
+        guard abs(distance) >= 2, run.tries < 4 else {
+            followState.shared.arrived()
+            return
+        }
+        run.tries += 1
+        run.goingTo = point
+        run.goingToRest = rest
+        stepPage(by: distance, way: calm ? .fade : rest ? .ease : .glide)
+    }
+
+    /// Your own hand has moved the page, or sent it somewhere: it is yours,
+    /// and whoever is with you comes along.
+    private func lead() {
+        followState.shared.take()
+    }
+
+    /// Who is with you has changed. Somebody who comes to you is somebody
+    /// you are with: their scroll moves your page as yours moves theirs. And
+    /// when one of the two reads on their own, both do.
+    private func noticeCompany() {
+        let state = followState
+        let withMe = Set(model.presentPeople.filter { them in
+            model.isWithMe(them) && (them.position.map { $0.bookID == reading.bookID } ?? true)
+        }.map(\.id))
+        // Whoever was with you before the page opened is not just coming.
+        let came = withMe.subtracting(state.company ?? withMe)
+        state.company = withMe
+        if let id = model.followingPersonID {
+            if withMe.contains(id) {
+                state.mutual = true
+            } else if theyWentOn(id) {
+                // Asked again a moment later: a line that dropped and came
+                // back says things out of order.
+                Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    if model.followingPersonID == id, theyWentOn(id) { endFollow() }
+                }
+            }
+        } else if let id = came.sorted(by: { $0.uuidString < $1.uuidString }).first(where: { id in
+                      state.parted.map { $0.person != id || Date().timeIntervalSince($0.at) > 5 } ?? true
+                  }),
+                  !model.readingQuietly, !closing, turns == nil, listener.place == nil {
+            followBackOffer = nil
+            state.cameToMe = true
+            state.mutual = true
+            model.followingPersonID = id
+            followEpoch += 1
+            presentHere(activity: false)
+        }
+    }
+
+    /// They are here and no longer with you, having been.
+    private func theyWentOn(_ id: UUID) -> Bool {
+        guard let them = model.presentPeople.first(where: { $0.id == id }), !model.isWithMe(them) else { return false }
+        return followState.mutual || followState.cameToMe
     }
 
     /// What their phone said, set in this page's version (A60). When they
@@ -2135,45 +2131,9 @@ struct ReadingScreen: View {
         return report
     }
 
-    /// A word from their phone, given to the guess. Their own line, after
-    /// only their presence, starts the guess afresh: a verse's first line,
-    /// always a scroll behind, is no rest to learn a pace or a scroll from.
-    /// And the page meets it once, from wherever presence left it: a
-    /// rationed roster's verse can be half a screen from their line, and
-    /// inside the band nothing would ever correct that.
-    private func feed(_ report: ReadingReport, fromPresence: Bool, to run: FollowRun, chapterCount: Int) {
-        if !fromPresence {
-            if !run.heardTheirLine, run.estimate.reported != nil {
-                run.estimate = ReadingEstimate()
-                followState.realignedEpoch = nil
-            }
-            run.heardTheirLine = true
-        }
-        let news = !report.settled || !PagePoint.same(report.at, run.estimate.reported)
-        let measured = run.measure(around: report.at.chapter, count: chapterCount, text: { chapterContent($0) })
-        run.estimate.observe(report, rulers: { measured[$0] })
-        run.fromPresence = fromPresence
-        if news {
-            run.stuckAt = nil
-            run.noFlyTo = nil
-            run.spokenTo = nil
-        }
-    }
-
-    /// Under VoiceOver, a landing on the verse their phone said. The same
-    /// verse is not landed on again until they say something new: a verse
-    /// taller than the screen never brings their line onto it, and landing
-    /// there again every tick pulled the voice back to the verse's start
-    /// four times a second.
-    private func speakTo(_ point: ReadingPoint, run: FollowRun, now: Date) {
-        if let last = run.spokenTo, last.chapter == point.chapter, last.verse == point.verse { return }
-        run.spokenTo = (chapter: point.chapter, verse: point.verse)
-        flyTo(point, run: run, now: now, speaking: true)
-    }
-
-    /// Everything that keeps the page still for now, whatever the guess
-    /// says: a finger on it, a scroll or a move of ours under way, the
-    /// rubber band, and anything the reader is doing on the page — a verse
+    /// Everything that keeps the page still for now, wherever theirs
+    /// is: a finger on it, a scroll or a move of ours under way, and
+    /// anything the reader is doing on the page — a verse
     /// selected, the toolbar, a composer or the original words up, a note
     /// open or unfurling, the chapter list, the presence panel, a
     /// highlight's label, the book closing. The page never moves out from
@@ -2210,19 +2170,16 @@ struct ReadingScreen: View {
                     run.noFlyTo = flying.chapter
                 }
                 run.flying = nil
-                // It left the page at the head of that chapter, which is no
-                // place to hold: once the chapter is set, the first move
-                // brings the guess to the landing line from wherever it is —
-                // and under VoiceOver lands on their verse, which was never
-                // reached, so is not one it has already spoken.
-                followState.realignedEpoch = nil
+                // Never reached, so not a verse a screen reader has spoken.
                 if run.spokenTo?.chapter == flying.chapter { run.spokenTo = nil }
             }
             return true
         }
         run.flying = nil
-        return fingerDown || state.phase != .idle || now < state.movingUntil
-            || state.bandInPlay || !state.viewportMeasured || closing
+        // A move of the follow's own is no reason to wait: the next takes
+        // over from it.
+        return fingerDown || state.phase != .idle || (now < state.movingUntil && !state.isGoing(at: now))
+            || !state.viewportMeasured || closing
             || selection.range != nil || composer != nil || openNoteVerse != nil
             || now.timeIntervalSince(state.noteMovedAt) < RibbonMotion.settleDuration + 0.1
             || showChapters || state.panelOpen || marked != nil
@@ -2240,33 +2197,37 @@ struct ReadingScreen: View {
         return frame.minY + y
     }
 
-    /// A step: the whole page moved on by `distance`, the way they move
-    /// their own. The mark is a point in a chapter, not a view: the move is
-    /// made on the next turn of the main queue by the distance the page then
-    /// measures from it to the top of the screen (I40).
-    private func stepPage(by distance: CGFloat, guessAt y: CGFloat?, run: FollowRun, calm: Bool) {
-        // Put at the top of the screen — where `.top` really puts a view,
-        // as the landing does — the mark leaves the page exactly `distance`
-        // on from where it rests: measured from the chapter the screen's
-        // top is in, not the guess's, and never held inside that chapter.
-        // Held to the top of the guess's chapter, a step into the next one
-        // brought its head all the way up, past their passage end and past
-        // the line their phone had said.
-        guard let rest = restingPlace(), let frame = chapterFrames[rest.chapter] else { return }
+    /// The whole page moved on by `distance`. The mark is a point in a
+    /// chapter, not a view: the move is made on the next turn of the main
+    /// queue by the distance the page then measures from it to the top of
+    /// the screen (I40).
+    private func stepPage(by distance: CGFloat, way: FollowStep.Way) {
+        guard let rest = restingPlace() else { return }
         followMark = FollowPlace(chapter: rest.chapter, y: rest.y + distance)
-        run.step = (chapter: rest.chapter, top: frame.minY, guess: y)
-        followState.movingUntil = Date().addingTimeInterval(3)
-        let step = followState.nextStep(calm ? .fade : .ease)
+        followState.going(for: 3)
+        let step = followState.nextStep(way)
         DispatchQueue.main.async { followStep = step }
     }
 
     /// The follow's move, made on the scroll view itself by the distance
     /// its mark is from the top of the screen (I40).
     private func take(_ step: FollowStep) {
+        // Your hand came down between the asking and the move.
+        guard model.followingPersonID != nil, !followState.shared.isMine, !fingerDown, !closing else {
+            followStepped(step)
+            return
+        }
         switch step.way {
-        case .ease:
-            pageScroller.move(by: distanceToTop(of: followMark) ?? 0, duration: RibbonMotion.settleDuration) {
-                followStepped()
+        case .ease, .glide:
+            // With their scroll the page keeps an even speed, a little
+            // longer than the gap between two words from their phone, so one
+            // move runs into the next.
+            let gliding = step.way == .glide
+            pageScroller.move(
+                by: distanceToTop(of: followMark) ?? 0,
+                duration: gliding ? 0.32 : RibbonMotion.settleDuration, even: gliding
+            ) {
+                followStepped(step)
             }
         case .fade:
             // Reduce motion: the text lets go, is there, and comes back — a
@@ -2274,47 +2235,28 @@ struct ReadingScreen: View {
             // does not. Opacity, so the plain tokens.
             //
             // The jump comes a fade after the step was asked for, and the
-            // page may no longer be the follow's by then: a finger came
-            // down, the rubber band took it, "continue" ended the follow and
-            // went on. Then it stays where the reader has it, and only the
-            // text comes back.
+            // page may be the reader's again by then. Then it stays where
+            // they have it, and only the text comes back.
             withAnimation(RibbonMotion.release) {
                 pageOpacity = 0
             } completion: {
                 let still = model.followingPersonID != nil && followState.phase == .idle
-                    && !followState.bandInPlay && !fingerDown && !closing
+                    && !followState.shared.isMine && !fingerDown && !closing
                 if still { pageScroller.move(by: distanceToTop(of: followMark) ?? 0, duration: 0) {} }
                 withAnimation(RibbonMotion.arrive) {
                     pageOpacity = 1
                 } completion: {
-                    followStepped(made: still)
+                    followStepped(step)
                 }
-            }
-        case .back:
-            // The rubber band letting go: whatever the fling was still
-            // doing, the page goes back where it was resting, on `release`
-            // — a gesture let go of halfway, back where it was — and under
-            // reduce motion it is simply back.
-            let duration = reduceMotion ? 0 : RibbonMotion.releaseDuration
-            pageScroller.move(by: distanceToTop(of: followMark) ?? 0, duration: duration) {
-                bandReturned()
             }
         }
     }
 
-    /// A step has come to rest. One that moved the page by less than a
-    /// point — the foot of the book, a page that would not go — is not
-    /// asked for again until the guess has moved on or they have said
-    /// something new. A step that was never made (`made` false: the page
-    /// was the reader's again by the time it could be) says nothing about
-    /// whether the page would go.
-    private func followStepped(made: Bool = true) {
-        followState.movingUntil = Date().addingTimeInterval(0.15)
-        guard let run = followState.run, let step = run.step else { return }
-        run.step = nil
-        guard made else { return }
-        if let top = chapterFrames[step.chapter]?.minY, abs(top - step.top) >= 1 { return }
-        run.stuckAt = step.guess ?? .infinity
+    /// A move has come to rest — unless another has taken over from it.
+    private func followStepped(_ step: FollowStep) {
+        guard step.seq == followState.stepSeq, followState.movingUntil == followState.goingUntil else { return }
+        followState.going(for: 0.15)
+        followState.run?.goingTo = nil
     }
 
     /// A flight of the follow's own. The landing's page-fly, without its
@@ -2351,52 +2293,13 @@ struct ReadingScreen: View {
         }
     }
 
-    // MARK: The rubber band
+    // MARK: Your own hand
 
-    /// A drag began while following. The first one of a follow is the
-    /// rubber band (§4.2: "a gentle rubber-band on the first gesture so it
-    /// never happens by accident"): it scrolls, and on letting go the page
-    /// goes back where it was resting. Any later one — one that starts
-    /// while the band is still going back included — ends the follow at
-    /// its first movement, and the scroll is all yours. With nothing to go
-    /// back to, the first one ends it.
-    ///
-    /// SwiftUI gives a scroll view no way to resist a finger, so the band
-    /// scrolls freely under it and resists only by returning.
+    /// A drag began: the page is yours from its first movement, and whoever
+    /// is with you goes with it (A82).
     private func gestureBegan() {
-        let touched = followState.restAtTouch
-        followState.restAtTouch = nil
-        guard model.followingPersonID != nil else { return }
-        // Each following the other, the two pages wait on one another. The
-        // first to scroll leads, at once, and the other goes with them (A81).
-        guard followState.band == .unused, followedIsHere, !followedIsWithMe, let rest = touched ?? restingPlace() else {
-            endFollow()
-            return
-        }
-        followState.band = .held(rest: rest)
-        // The band's own drag is you, and counts as being here.
-        presentHere(activity: true)
-    }
-
-    /// The finger has let go of the band: back at once, whatever the fling
-    /// had in mind.
-    private func gestureEnded() {
-        guard case .held(let rest) = followState.band else { return }
-        followState.band = .returning
-        followMark = rest
-        followState.movingUntil = Date().addingTimeInterval(3)
-        let step = followState.nextStep(.back)
-        DispatchQueue.main.async { followStep = step }
-    }
-
-    private func bandReturned() {
-        followState.movingUntil = Date().addingTimeInterval(0.15)
-        if followState.band == .returning { followState.band = .spent }
-    }
-
-    /// The person you follow is following you.
-    private var followedIsWithMe: Bool {
-        model.presentPeople.first { $0.id == model.followingPersonID }.map { model.isWithMe($0) } ?? false
+        lead()
+        if model.followingPersonID != nil { presentHere(activity: true) }
     }
 
     /// The person you follow is in the room and in this book.
@@ -2445,9 +2348,9 @@ struct ReadingScreen: View {
     /// A scroll nobody accounts for — not a finger's, not its momentum,
     /// not a move of ours — is still yours: VoiceOver's three-finger
     /// scroll, a keyboard's, a trackpad's. More than a quarter of a screen
-    /// of it ends a follow, with no rubber band, because nobody does it by
-    /// accident. A page laid out again does not move the offset, so a note
-    /// opening or a chapter arriving is not taken for one.
+    /// of it and the page is in your hand. A page laid out again does not
+    /// move the offset, so a note opening or a chapter arriving is not taken
+    /// for one.
     private func watchForOwnScroll(_ offset: CGFloat) {
         let state = followState
         let accounted = state.phase == .interacting || state.phase == .decelerating
@@ -2459,7 +2362,7 @@ struct ReadingScreen: View {
         }
         if abs(offset - quiet) > viewportHeight * 0.25 {
             state.quietOffset = offset
-            endFollow()
+            lead()
         }
     }
 
@@ -2472,7 +2375,7 @@ struct ReadingScreen: View {
     /// never taken from where a landing is holding it. The channel keeps
     /// it and sends it only while somebody present follows you.
     private func sayWhereImReading(settled: Bool) {
-        guard followState.isOpen, !model.readingQuietly, !closing, !followState.bandInPlay else { return }
+        guard followState.isOpen, !model.readingQuietly, !closing else { return }
         let line = viewportHeight * 0.3
         guard let at = pagePoint(at: line) else { return }
         let bottom = viewportHeight - followState.bottomInset - followState.chromeHeight
@@ -2484,7 +2387,8 @@ struct ReadingScreen: View {
         }
         let end = seen
         let book = reading.bookID
-        let carried = model.followingPersonID != nil
+        let lead = followState.shared.lead
+        let carried = model.followingPersonID != nil && !followState.shared.isMine
         // The original word under the line, so a follower reading another
         // version goes to the same words rather than the same share of the
         // verse (A60). The part is a share of the verse's height, taken as
@@ -2503,7 +2407,7 @@ struct ReadingScreen: View {
         let wordsSource = under == nil ? nil : source
         Task {
             await model.presence.sendReading(
-                book: book, at: at, end: end, settled: settled, carried: carried,
+                book: book, at: at, end: end, settled: settled, carried: carried, lead: lead,
                 translation: version, word: word, wordsSource: wordsSource)
         }
     }
@@ -2523,10 +2427,10 @@ struct ReadingScreen: View {
         return PagePoint.end(of: above.chapter, in: above.layout)
     }
 
-    /// Mid-scroll, once a second at most, while somebody follows you.
+    /// Mid-scroll, four times a second at most, while somebody is with you.
     private func sayWhileScrolling() {
         let state = followState
-        guard state.phase != .idle, Date().timeIntervalSince(state.lastInFlight) >= 1,
+        guard state.phase != .idle, Date().timeIntervalSince(state.lastInFlight) >= 0.25,
               let me = model.me?.id,
               model.presentPeople.contains(where: { $0.followingPersonID == me })
         else { return }
@@ -2821,10 +2725,9 @@ struct ReadingScreen: View {
     private func close(upAt speed: CGFloat? = nil, downAt fall: CGFloat? = nil) {
         guard !closing else { return }
         closing = true
-        // Closing ends a follow. A page only ever carried by one was not
-        // read past the hint, and fed nothing (§4.2: carried is not
-        // reading).
-        let carried = model.followingPersonID != nil
+        // Closing ends it. A page only ever carried was not read past the
+        // hint, and fed nothing (§4.2: carried is not reading).
+        let carried = model.followingPersonID != nil && !followState.shared.isMine
         endFollow(telling: false)
         if !carried {
             if !model.state.hasSeenMarginHint {
@@ -2872,20 +2775,19 @@ struct ReadingScreen: View {
         if headChapter != address.chapter { headChapter = address.chapter }
         let fraction = max(0, min(1, Double(yInChapter / max(1, frame.height))))
         followState.lastFraction = fraction
-        // Carried is not reading (§4.2). While a follow moves the page, the
-        // movement is the follow's: your place is not saved on the way (the
-        // follow's end keeps it, and so does closing), the fire is not fed,
-        // and the stillness clock does not reset — a follower who never
-        // touches the page goes "here, but still" like anyone else. The
-        // place itself still travels, so "Mark 6" stays right.
-        let carried = model.followingPersonID != nil
+        // Carried is not your own hand (§4.2): while their scroll moves the
+        // page the fire is not fed again, and the stillness clock does not
+        // reset — someone who never touches the page goes "here, but still"
+        // like anyone else. But where the two of you have read to is your
+        // place, and is kept.
+        let carried = model.followingPersonID != nil && !followState.shared.isMine
         // Position saves are cheap but not free — a scroll emits geometry
         // every frame, and the store persists on mutation.
         if Date().timeIntervalSince(lastPositionSave) > 2 {
             lastPositionSave = Date()
             // Being sent to a verse is not reading to it: your own place
             // waits until you do.
-            if held == nil, !carried {
+            if held == nil {
                 model.savePosition(reading: reading, address: address)
             }
             if !model.readingQuietly {

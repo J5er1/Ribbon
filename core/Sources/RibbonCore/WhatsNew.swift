@@ -105,6 +105,8 @@ public enum WhatsNewItem: String, Codable, Hashable, Sendable, CaseIterable {
     case keepsake
     /// A link lets in one person, or asks; and someone can be taken out (A79).
     case whoComesIn
+    /// Two people on one page, which either of them scrolls (A82).
+    case onePage
 }
 
 /// A release worth telling someone about. The id is a name, not a version
@@ -129,6 +131,9 @@ public enum WhatsNew {
     /// skipped three releases hears about the one they are on, and the rest
     /// are simply how the app is now — there for the reading, from You.
     public static let releases: [WhatsNewRelease] = [
+        WhatsNewRelease(
+            id: "2026-12-one-page", released: "2026-12-31",
+            items: [.onePage]),
         WhatsNewRelease(
             id: "2026-12-new-look", released: "2026-12-30",
             items: [.newLook, .saidBack, .marksLive, .catchUp, .readTonight, .listenTogether, .takeTurns, .givenWord, .laidRibbon, .keepsake, .whoComesIn]),

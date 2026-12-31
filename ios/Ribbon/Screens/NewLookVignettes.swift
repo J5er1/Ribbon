@@ -31,6 +31,7 @@ struct NewLookVignette: View {
         case .catchUp: catchUp
         case .readTonight: tonight
         case .listenTogether: listening
+        case .onePage: onePage
         case .takeTurns: turns
         case .givenWord: word
         case .laidRibbon: laid
@@ -158,6 +159,26 @@ struct NewLookVignette: View {
     }
 
     /// A page in two halves: yours read, and then theirs lit.
+    /// Two pages, in two hands, moving as one.
+    private var onePage: some View {
+        HStack(spacing: 18) {
+            ForEach([Ink.indigo, .rose], id: \.self) { ink in
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(0..<14, id: \.self) { line in
+                        Capsule()
+                            .fill(line == 8 ? ink.color : Palette.text.opacity(0.3))
+                            .frame(width: [84, 92, 70, 88][line % 4], height: 5)
+                    }
+                }
+                .offset(y: played ? -75 : 0)
+                .padding(.top, 14)
+                .frame(width: 112, height: 128, alignment: .top)
+                .background(PageInk.field)
+                .clipShape(RoundedRectangle(cornerRadius: RibbonShape.medium, style: .continuous))
+            }
+        }
+    }
+
     private var turns: some View {
         HStack(alignment: .center, spacing: 20) {
             VStack(alignment: .leading, spacing: 12) {

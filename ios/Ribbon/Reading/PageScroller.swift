@@ -6,7 +6,7 @@ import UIKit
 // The reading page is a lazy stack of chapters, and SwiftUI's scroll proxy
 // can be trusted to reach only the stack's own rows — a chapter's head. The
 // moves inside a chapter — a landing's second half, onto its verse; every
-// step of a follow; the rubber band's return — aimed instead at a 1-point
+// step of a follow — aimed instead at a 1-point
 // mark set inside the chapter's row, and on the phones themselves the proxy
 // never found it: the move "finished", nothing moved, and the page stayed
 // at the chapter's head. That was the book opening at the head of the
@@ -35,6 +35,8 @@ final class PageScroller {
         var distance: CGFloat
         var start: CFTimeInterval
         var duration: CFTimeInterval
+        /// At one speed, rather than easing to a stop.
+        var even: Bool
         /// How much of the distance has been moved so far.
         var eased: Double = 0
         var done: () -> Void
@@ -47,7 +49,7 @@ final class PageScroller {
     /// has measured where the move left it — or then too when there is
     /// nothing to move: a move that cannot be made is still finished, as the
     /// scroll proxy's were.
-    func move(by distance: CGFloat, duration: Double, done: @escaping () -> Void) {
+    func move(by distance: CGFloat, duration: Double, even: Bool = false, done: @escaping () -> Void) {
         finish()
         if scrollView == nil { probe?.find() }
         guard let scrollView, distance.isFinite else {
@@ -69,7 +71,7 @@ final class PageScroller {
             Self.later(done)
             return
         }
-        run = Run(distance: to - from, start: CACurrentMediaTime(), duration: duration, done: done)
+        run = Run(distance: to - from, start: CACurrentMediaTime(), duration: duration, even: even, done: done)
         let link = CADisplayLink(target: PageScrollerTicker(self), selector: #selector(PageScrollerTicker.tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -90,7 +92,7 @@ final class PageScroller {
         // Each frame moves on by its own share of the distance, from where
         // the page is now: a page the stack has nudged mid-move — rows above
         // measured as they came — keeps the nudge rather than being set back.
-        let eased = Self.easeOut(t)
+        let eased = run.even ? t : Self.easeOut(t)
         let step = run.distance * CGFloat(eased - run.eased)
         self.run?.eased = eased
         let inset = scrollView.adjustedContentInset

@@ -1,15 +1,13 @@
 import SwiftUI
 import RibbonCore
 
-// Following, on the page (§4.2): "Your scroll is theirs."
+// One page between two people, on the page (§4.2, A82).
 //
-// The phone being followed says where its reading line is — the verse, how
-// far through it, and the last thing on its screen. The phone following
-// turns that into a place on its own page, which is set at its own width
-// and its own size, and moves there the way the other person moves their
-// own: held still while they read down the screen, carried several lines
-// at once when they have read on. RibbonCore makes the guess and decides
-// the move; this file is the part that has to know what a page looks like.
+// Each phone says where its reading line is — the verse, and how far
+// through it. The other turns that into a place on its own page, which is
+// set at its own width and its own size, and goes there. RibbonCore's
+// `SharedPage` decides whose move counts; this file is the part that has to
+// know what a page looks like.
 
 /// Where a line falls on a typeset chapter — the one measure both phones
 /// take, so that a word said by one lands on the same word on the other.
@@ -91,8 +89,7 @@ enum PagePoint {
 
 /// The follow's mark: a point in a chapter, as the landing has its own.
 /// Placed so that putting it at the top of the screen moves the page exactly
-/// as far as the step asks — or, for the rubber band, brings it back exactly
-/// where it rested, which can be outside the chapter's own lines (`y` below
+/// as far as the step asks, which can be outside the chapter's own lines (`y` below
 /// its foot, or above its head). Not a view: the page is moved by the
 /// distance from it to the top of the screen, measured when the move is
 /// made (I40).
@@ -107,11 +104,11 @@ struct FollowStep: Equatable {
     enum Way: Equatable {
         /// A step, eased.
         case ease
+        /// Along with their scroll, at an even speed.
+        case glide
         /// A step under reduce motion: the text fades, is there, and comes
         /// back — never a cut, and never a travel (§11).
         case fade
-        /// The rubber band letting go: back where the page was resting.
-        case back
     }
     var way: Way
     var seq: Int
@@ -123,19 +120,17 @@ struct FollowStep: Equatable {
 /// the VoiceOver element under the listener's finger).
 @MainActor
 final class FollowLoopState {
-    /// The first gesture of a follow (§4.2's "gentle rubber-band on the
-    /// first gesture so it never happens by accident").
-    enum Band: Equatable {
-        /// Not used yet in this follow.
-        case unused
-        /// The first gesture, under way: where the page was resting when
-        /// it began.
-        case held(rest: FollowPlace)
-        /// Going back there.
-        case returning
-        /// Used. The next gesture is the reader's own.
-        case spent
-    }
+    /// Whose move counts, and where the page has still to go (A82).
+    var shared = SharedPage(me: UUID())
+    /// Who was with you, when the roster was last read.
+    var company: Set<UUID>?
+    /// Both of you have been with each other since this began.
+    var mutual = false
+    /// They came to you, rather than you to them.
+    var cameToMe = false
+    /// Who you last stopped reading with, and when: their phone has a moment
+    /// yet to hear of it, and saying they are with you is no new coming.
+    var parted: (person: UUID, at: Date)?
 
     // The scroll, as it last reported itself.
     var phase: ScrollPhase = .idle
@@ -154,19 +149,13 @@ final class FollowLoopState {
     /// again, a moment on, once it has landed, so the geometry it causes is
     /// known to be ours when it arrives.
     var movingUntil = Date.distantPast
+    /// The same, when the move is the follow's: the next can take over.
+    var goingUntil = Date.distantPast
     /// Where the page was at the last scroll that was accounted for: a
     /// finger's, or ours. A scroll nobody accounts for — VoiceOver's, a
     /// keyboard's, a trackpad's — is measured from here.
     var quietOffset: CGFloat?
     var stepSeq = 0
-
-    var band = Band.unused
-    /// Where the page was resting when a finger came down on it — before
-    /// the slop a drag has to cross to become one has moved it.
-    var restAtTouch: FollowPlace?
-    /// The follow whose first move has been made — the one move allowed to
-    /// bring the guess to the line from inside the band.
-    var realignedEpoch: Int?
 
     // As someone followed.
     var settleDue: Date?
@@ -177,11 +166,13 @@ final class FollowLoopState {
     /// The loop running now, for the moves it started to report back to.
     var run: FollowRun?
 
-    var bandInPlay: Bool {
-        switch band {
-        case .held, .returning: return true
-        case .unused, .spent: return false
-        }
+    func going(for seconds: TimeInterval) {
+        goingUntil = Date().addingTimeInterval(seconds)
+        movingUntil = goingUntil
+    }
+
+    func isGoing(at now: Date) -> Bool {
+        now < movingUntil && movingUntil == goingUntil
     }
 
     func nextStep(_ way: FollowStep.Way) -> FollowStep {
@@ -190,112 +181,61 @@ final class FollowLoopState {
     }
 }
 
-/// One run of the follow loop: the guess, and what it has learned about
-/// the page. Thrown away with the loop — the pace in the guess is a
-/// reading speed, and lives only as long as the follow (§13).
+/// One run of the loop: what it has heard, and where it is going.
 @MainActor
 final class FollowRun {
-    /// How long a follow waits for the line their phone sends on seeing it
-    /// begin, before it makes do with their presence.
+    /// How long it waits for the line their phone sends on seeing you come,
+    /// before it makes do with their presence.
     static let waitForTheirLine: TimeInterval = 1.5
-    /// How long before the follow began a line may have arrived and still
-    /// be where they are — one another follower is keeping sent. Older,
-    /// it is where they were when an earlier follow ended: their phone
-    /// stops sending when nobody follows. A kept line comes every five
-    /// seconds or so, checked every one, and then crosses the network; and
-    /// their phone sends one the moment it sees a follow begin.
+    /// How long before the run began a line may have arrived and still be
+    /// where they are. A kept line comes every five seconds or so.
     static let freshLine: TimeInterval = 12
+    /// How long the line of someone whose phone sends one may go unheard,
+    /// while they are here and reading, before the follow is said again
+    /// (A64): six keepalives.
+    static let askAgainAfter: TimeInterval = 30
 
     let person: UUID
-    var estimate = ReadingEstimate()
-    /// Each chapter measured in words, once.
-    var rulers: [Int: ChapterRuler] = [:]
     /// When this run began listening for them: the loop's start, or their
     /// coming back into the room.
     var startedAt: Date
-    /// The arrival of the last report the guess was given.
+    /// The arrival of the last word taken.
     var fed: Date?
-    /// The guess is running on from their presence alone.
-    var fromPresence = false
-    /// Their own line has been given to this guess, not only their
-    /// presence.
-    var heardTheirLine = false
-    /// The verse a landing under VoiceOver last went to. Not landed on
-    /// again until they say something new.
+    /// The word the page is going to, or went to.
+    var heard: HeardReading?
+    /// Moves made toward it.
+    var tries = 0
+    /// The move under way.
+    var goingTo: ReadingPoint?
+    var goingToRest = true
+    /// The verse a landing under VoiceOver last went to.
     var spokenTo: (chapter: Int, verse: Int)?
-    /// When the page last stepped back, or last showed where they went
-    /// back to.
-    var backStepAt: Date?
-    /// When this follow was last said again (A64).
+    /// When the follow was last said again (A64).
     var askedAt: Date?
-    /// How long the line of someone whose phone sends one may go unheard,
-    /// while they are here and reading, before the follow is said again:
-    /// six keepalives of a current app, one and a half of an older one's.
-    static let askAgainAfter: TimeInterval = 30
-    /// Where the guess stood when a step moved nothing — the foot of the
-    /// book, or a page that would not go. Held there until the guess moves
-    /// a tenth of a screen or they say something new. A guess that was not
-    /// on the page at all is stuck at infinity: anywhere it is found on the
-    /// page is somewhere new.
-    var stuckAt: CGFloat?
-    /// A step on its way: where the chapter it was measured from stood,
-    /// and the guess, when it set off.
-    var step: (chapter: Int, top: CGFloat, guess: CGFloat?)?
-    /// A flight of the follow's own on its way: since when its three
-    /// seconds have run, and when it began.
+    /// A flight on its way: since when its three seconds have run, and when
+    /// it began.
     var flying: (chapter: Int, since: Date, began: Date)?
     /// A chapter a flight could not reach. Not tried again until they say
     /// something new.
     var noFlyTo: Int?
-    /// Their line as it was last heard — the point and the original word
-    /// under it — beside where it was set on this page, in this page's
-    /// version. A repeat of it is decided on the line as heard, not as set.
-    var heardLine: (at: ReadingPoint, word: Int?, page: TranslationID, onThisPage: ReadingPoint)?
 
     init(person: UUID, startedAt: Date = Date()) {
         self.person = person
         self.startedAt = startedAt
     }
 
-    /// They have left the room. The follow stays, and the guess starts
-    /// again from whatever they say when they are back — waiting, as a
-    /// follow's start does, for the line their phone sends on seeing it.
+    /// They have left the room.
     func forget(at now: Date) {
-        estimate = ReadingEstimate()
         startedAt = now
         fed = nil
-        fromPresence = false
-        heardTheirLine = false
-        spokenTo = nil
-        stuckAt = nil
-        noFlyTo = nil
-        heardLine = nil
     }
 
-    /// Whether what this phone last heard about them may be given to the
-    /// guess. Nothing it has already had, or older. Their line, if it came
-    /// since a little before this run began. Their presence, only once the
-    /// guess has something: at the start, the follow waits for their line
-    /// and then takes where their presence says they are now, not a word
-    /// kept from a roster minutes ago.
+    /// Whether what this phone last heard of them is news. Nothing it has
+    /// already had, or older. Their presence only once there has been
+    /// something: at the start their line is waited for.
     func takes(_ heard: HeardReading) -> Bool {
         if let fed, heard.report.received <= fed { return false }
         if heard.fromPresence { return fed != nil }
         return heard.report.received >= startedAt.addingTimeInterval(-Self.freshLine)
-    }
-
-    /// The rulers the guess can need around a chapter — the one before it
-    /// for a look back, and two after for reading on into the next. The
-    /// chapter is held inside the book first: one out of range, from
-    /// someone else's phone, must not overflow the sum.
-    func measure(around chapter: Int, count: Int, text: (Int) -> ScriptureChapter?) -> [Int: ChapterRuler] {
-        let last = max(1, count)
-        let at = min(max(chapter, 1), last)
-        for n in max(1, at - 1)...min(last, at + 2) where rulers[n] == nil {
-            if let chapterText = text(n), let ruler = ChapterRuler(measuring: chapterText) {
-                rulers[n] = ruler
-            }
-        }
-        return rulers
     }
 }

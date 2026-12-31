@@ -31,6 +31,10 @@ extension Copy {
     static func areAt(_ names: [String], _ place: String) -> String { "\(listOf(names)) are at \(place)" }
     static func readWithNow(_ name: String) -> String { "Read with \(name) now" }
     static let keepReading = "Keep reading"
+    /// Two people on one page (A82).
+    static func withThem(_ name: String) -> String { "With \(name)" }
+    static func isAway(_ name: String) -> String { "\(name) is away" }
+    static let readOnMyOwn = "Read on my own"
     static func startBook(_ book: String) -> String { "Start \(book)" }
     static func orOpenMyPlace(_ place: String) -> String { "Or open my place, \(place)" }
     static func orOpenTheRibbon(_ who: String?, _ place: String) -> String {
@@ -246,6 +250,9 @@ extension Copy {
     static let whatsNewMarksLiveTitle = "See each other's marks as they're made"
     static let whatsNewMarksLiveBody =
         "When you're both in the book, a highlight or a note one of you makes appears on the other's page, without opening it again."
+    static let whatsNewOnePageTitle = "One page between you"
+    static let whatsNewOnePageBody =
+        "Read with someone and your pages stay together. Scroll on either phone and both move, live, to the same verse. Tap “Read on my own” whenever you like."
     static let whatsNewTakeTurnsTitle = "Take turns reading"
     static let whatsNewTakeTurnsBody =
         "Split a chapter between you, or change over every passage, verse or chapter. The page shows whose turn it is."

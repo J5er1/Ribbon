@@ -47,7 +47,7 @@ enum PresenceEvent: Sendable {
     /// `wordsSource` (A60) — each nil when their build does not say.
     case reading(
         personID: UUID, source: String, book: String, report: ReadingReport,
-        translation: TranslationID?, word: Int?, wordsSource: String?)
+        translation: TranslationID?, word: Int?, wordsSource: String?, lead: PageLead?)
     /// Somebody's book is being read to them, and has come to this verse
     /// (A77); nil when it has stopped.
     case listening(personID: UUID, at: VerseAddress?)
@@ -94,13 +94,14 @@ protocol PresenceService: AnyObject {
     /// Where this page's reading line is, and the last thing on its
     /// screen, for whoever is following you. Kept every time; sent only
     /// while somebody present is following you (§4.2), never while reading
-    /// quietly. `carried` is a page moved by a follow of your own.
+    /// quietly. `carried` is a page their scroll moved, and `lead` whose
+    /// hand it is in (A82).
     /// `translation` is the version on your page, and `word` the original
     /// word under your line, counted in `wordsSource` (A60), so a follower
     /// in another version can go to the same words.
     func sendReading(
         book: String, at point: ReadingPoint, end: ReadingPoint?,
-        settled: Bool, carried: Bool,
+        settled: Bool, carried: Bool, lead: PageLead?,
         translation: TranslationID?, word: Int?, wordsSource: String?) async
 
     /// The contentless signal (§4.3). Repeats inside a few minutes collapse
@@ -160,7 +161,7 @@ final class LocalPresenceService: PresenceService {
     func withdraw() async {}
     func sendReading(
         book: String, at point: ReadingPoint, end: ReadingPoint?,
-        settled: Bool, carried: Bool,
+        settled: Bool, carried: Bool, lead: PageLead?,
         translation: TranslationID?, word: Int?, wordsSource: String?) async {}
     func sendThinkingOfYou(to personID: UUID) async {}
     func announceChange() async {}

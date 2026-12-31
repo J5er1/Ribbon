@@ -45,7 +45,8 @@ struct PresenceForm: View {
     /// Someone whose scroll is yours: their portrait tucks against the form.
     private var follower: PresentPerson? {
         guard let me = model.me?.id else { return nil }
-        return people.first { $0.followingPersonID == me }
+        // The one you are with is said at the foot of the page (A82).
+        return people.first { $0.followingPersonID == me && $0.id != model.followingPersonID }
     }
 
     var body: some View {

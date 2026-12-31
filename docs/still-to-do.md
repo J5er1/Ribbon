@@ -123,6 +123,8 @@ Activity (I34, A57), and the ongoing "is reading" line on Android (A56).
 
 Following (A58, I35) most of all, with two phones in one room:
 
+(On two iPhones the page is shared now: §15. These are for Android.)
+
 - Follow someone and read along: the page should hold while they read and
   move a few lines at a time, easing, never backwards unless they went back.
 - Put their phone down for a minute: yours should not run on past them.
@@ -794,14 +796,24 @@ Seen on two real phones:
 - Get a new link; the old one has expired.
 - The same asks in the browser, on a phone without the app.
 
-## 15. Following each other (A81)
+## 15. Reading on one page (A81, A82)
 
-Seen on two real phones:
+Seen on two real phones, both on the build that has it:
 
-- Two books open in the group, one of you in each. "Read with" on Home opens
-  the other's book and goes to their verse. So does their portrait, tapped on
-  the page.
-- With them following you, close the book and open it from Home: scroll, and
-  their page goes with yours at the first try.
-- Follow each other by tapping portraits: whoever scrolls first leads.
-- Open another book over the one you are in: they still see you reading.
+- "Read with" on Home opens the other's book at their verse, and both phones
+  say "With" the other at the foot of the page. So does a tap on their
+  portrait.
+- Scroll on one: the other goes along while the finger is still moving, and
+  rests on the same verse. Then scroll on the other, without waiting.
+- Scroll on both at once: they end in the same place, whichever it is.
+- Different text sizes, and different versions: the same verse on both.
+- Leave both alone for a minute: neither page moves.
+- Into the next chapter, by scrolling, by "Go on" and from the chapter list.
+- "Read on my own" on either: the bar goes from both within a couple of
+  seconds, and neither page moves the other after that.
+- Two books open in the group, one of you in each: Home and the portrait both
+  open the other's.
+- Lock one phone for a minute: the other says they are away, and picks up
+  again when they are back.
+- One phone on 0.7.0 and one on this: the old one follows as it did, and the
+  new one is not held still by it.

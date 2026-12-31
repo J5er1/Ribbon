@@ -282,6 +282,47 @@ private struct ReaderDisc: View {
 
 // MARK: - The foot of the page, while it is read
 
+/// Who you share the page with, and the way out of it (A82).
+struct TogetherBar: View {
+    @Environment(AppModel.self) private var model
+    let room: Room
+    let person: UUID
+    /// They have this book open. When they have not, the page waits.
+    var isHere: Bool
+    var onAlone: () -> Void
+
+    var body: some View {
+        let name = model.otherName(person) ?? Copy.someone
+        HStack(spacing: 10) {
+            Circle()
+                .fill(model.ribbonInk(of: person, in: room).color)
+                .frame(width: 12, height: 12)
+                .opacity(isHere ? 1 : 0.4)
+                .accessibilityHidden(true)
+            Text(isHere ? Copy.withThem(name) : Copy.isAway(name))
+                .font(RibbonType.uiMedium(17))
+                .foregroundStyle(isHere ? Palette.text : PageInk.muted)
+                .lineLimit(1)
+                .contentTransition(.opacity)
+            Spacer(minLength: 8)
+            Button(action: onAlone) {
+                Text(Copy.readOnMyOwn)
+                    .font(RibbonType.uiMedium(17))
+                    .foregroundStyle(PageInk.muted)
+                    .fixedSize()
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressable)
+        }
+        .padding(.horizontal, 18)
+        .background(PageInk.field, in: RoundedRectangle(cornerRadius: RibbonShape.group, style: .continuous))
+        .frame(maxWidth: 400)
+        .padding(.horizontal, PageInk.margin)
+        .animation(RibbonMotion.arrive, value: isHere)
+    }
+}
+
 struct TurnsBar: View {
     @Environment(AppModel.self) private var model
     let room: Room
