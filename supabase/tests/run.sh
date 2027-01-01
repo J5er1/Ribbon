@@ -15,11 +15,6 @@ cd "$dir"
 sql() { "$bin/psql" -h "$dir" -U postgres -v ON_ERROR_STOP=1 -q "$@"; }
 sql < "$here/supabase_stand_in.sql"
 for file in "$here"/../migrations/*.sql; do
-  # On the live project and in no migration: made by hand, some time before
-  # this one altered it.
-  case "$file" in *20261019120000*)
-    sql -c "create policy cards_insert on public.cards for insert with check (public.is_member(public.reading_room(reading_id)))" ;;
-  esac
   # pg_net is Supabase's own; the stand-in has the one function used of it.
   sed '/^create extension .*pg_net/d' "$file" | sql -1 2>"$dir/err" || { echo "failed: $(basename "$file")"; cat "$dir/err"; exit 1; }
 done
