@@ -168,19 +168,23 @@ private struct SplitRow: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(title)
-                    .font(RibbonType.uiMedium(18))
-                    .foregroundStyle(Palette.text)
-                Text(detail)
-                    .font(RibbonType.ui(16))
-                    .foregroundStyle(PageInk.muted)
-                    .padding(.top, 2)
+                // The words keep clear of the ribbon; the strip under it
+                // goes the whole width.
+                Group {
+                    Text(title)
+                        .font(RibbonType.uiMedium(18))
+                        .foregroundStyle(Palette.text)
+                    Text(detail)
+                        .font(RibbonType.ui(16))
+                        .foregroundStyle(PageInk.muted)
+                        .padding(.top, 2)
+                }
+                .padding(.trailing, 28)
                 TurnStrip(pieces: strip)
                     .opacity(chosen ? 1 : 0.45)
                     .padding(.top, 12)
             }
             .multilineTextAlignment(.leading)
-            .padding(.trailing, 28)
             .padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .topTrailing) { ChoiceRibbon(laid: chosen) }
@@ -259,9 +263,12 @@ private struct PeopleRow: View {
                     .accessibilityAddTraits(on ? [.isSelected] : [])
                 }
             }
+            .padding(.horizontal, PageInk.margin)
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        // Off the edge of the screen, not cut at the margin.
+        .padding(.horizontal, -PageInk.margin)
     }
 }
 

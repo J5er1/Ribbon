@@ -817,3 +817,13 @@ Seen on two real phones, both on the build that has it:
   again when they are back.
 - One phone on 0.7.0 and one on this: the old one follows as it did, and the
   new one is not held still by it.
+
+## 16. The polished screens (I49)
+
+Seen on a phone, with a real group:
+
+- Together, then a person: their photograph beside their name, and the clock
+  readable over the colour and again over the dark once it is scrolled.
+- In a group of three or more, hold "thinking of you" on one person's page:
+  only that person is told.
+- In the book, tap the ribbon: every row goes to its verse.

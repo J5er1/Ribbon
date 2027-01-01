@@ -7234,6 +7234,26 @@ I48. **The new look, "the open book" (2026-12-new-look).** The owner:
         a couple, a small group or a youth group. What's new's history keeps
         its words, and the code keeps `Room`. Android still says room.
 
+I49. **The screens the new look had not reached.** The owner: *"Can we polish
+      up the in app ribbon screens"*. Every sample screen was photographed
+      and the ones still drawn the old way were brought to I48.
+      - A person's page has the open book's colour at its head and their
+        ribbon hanging in it, where it had a dark disc and a dot. What they
+        left is drawn as Saved draws it.
+      - Telling somebody you are thinking of them is on their page. Together
+        has it only with one other person, so in a group of three or more
+        it could not be sent from there at all.
+      - "Where everyone is" lost its satin ribbon and the knots on it
+        (amends I47): people are rows, and marks are drawn as in Saved.
+      - A letter standing in for a face is on a disc of the person's whole
+        ink, as in taking turns, where it was their ink on a dark disc.
+      - Every sheet is on the ground with a handle; four were on the raised
+        colour without one.
+      - On Together, up to three ribbons hang in the middle, clear of the
+        clock. More than three still pass under it.
+      - "I'm thirteen or older" is drawn as a button. It looked like a label.
+      - What you're told calls a group what the rest of the app calls it.
+
 ## Licensed translations (decided: API.Bible)
 
 Open question §16.8 is now part-decided: **NKJV plus two undecided

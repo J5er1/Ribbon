@@ -93,7 +93,7 @@ struct TogetherScreen: View {
         // Six hang; a bigger group is all there in the list under them.
         let hung = Array(members.prefix(6))
         // Narrower as there are more, and always clear of the settings.
-        let wide: CGFloat = hung.count > 5 ? 34 : hung.count > 4 ? 40 : 56
+        let wide: CGFloat = hung.count > 5 ? 34 : hung.count > 4 ? 40 : hung.count == 3 ? 44 : 56
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: hung.count > 4 ? 10 : 16) {
                 ForEach(Array(hung.enumerated()), id: \.element.id) { index, member in
@@ -104,6 +104,9 @@ struct TogetherScreen: View {
                         delay: Double(index) * 0.09)
                 }
             }
+            // Up to three hang between the clock and the battery, as they do
+            // on the group's own page (I49); more need the whole width.
+            .frame(maxWidth: .infinity, alignment: hung.count > 3 ? .leading : .center)
             .frame(height: safeTop + 172, alignment: .top)
             Text(model.spokenName(of: room))
                 .font(RibbonType.displayMedium(40))
@@ -161,6 +164,8 @@ struct TogetherScreen: View {
             PortraitView(
                 person: person, ink: model.ribbonInk(of: member.personID, in: room),
                 size: 48, image: model.portrait(member.personID))
+                // The row says the name; said here too, it was read twice.
+                .accessibilityHidden(true)
         }
     }
 

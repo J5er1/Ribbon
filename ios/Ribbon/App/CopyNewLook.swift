@@ -253,6 +253,9 @@ extension Copy {
     static let whatsNewOnePageTitle = "One page between you"
     static let whatsNewOnePageBody =
         "Read with someone and your pages stay together. Scroll on either phone and both move, live, to the same verse. Tap “Read on my own” whenever you like."
+    static let whatsNewTheirPageTitle = "A page for each of you"
+    static let whatsNewTheirPageBody =
+        "Tap someone under Together. Their ribbon hangs in your open book, with everything they've left for you under it. Hold to tell them you're thinking of them, in a group of any size."
     static let whatsNewTakeTurnsTitle = "Take turns reading"
     static let whatsNewTakeTurnsBody =
         "Split a chapter between you, or change over every passage, verse or chapter. The page shows whose turn it is."

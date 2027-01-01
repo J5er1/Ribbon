@@ -552,7 +552,7 @@ extension View {
                         LinearGradient(
                             stops: [
                                 .init(color: Palette.ground.opacity(0), location: 0),
-                                .init(color: Palette.ground, location: 0.45),
+                                .init(color: Palette.ground, location: 0.28),
                             ],
                             startPoint: .top, endPoint: .bottom)
                             .padding(.top, -28)

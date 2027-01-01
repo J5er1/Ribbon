@@ -88,9 +88,9 @@ struct InviteSheet: View {
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        .presentationBackground(PageInk.raised)
+        .presentationBackground(Palette.ground)
         .presentationDetents([.fraction(0.72), .large])
-        .presentationCornerRadius(RibbonShape.group)
+        .presentationDragIndicator(.visible)
         .animation(RibbonMotion.arrive, value: renewed)
         .task(id: room.id) { if !model.isFull(room), model.mayLetIn(room) { mint() } }
     }
@@ -187,9 +187,9 @@ struct NewRoomSheet: View {
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        .presentationBackground(PageInk.raised)
+        .presentationBackground(Palette.ground)
         .presentationDetents([.large])
-        .presentationCornerRadius(RibbonShape.group)
+        .presentationDragIndicator(.visible)
     }
 
     private func choice(_ one: RoomDoor, _ title: String, _ detail: String) -> some View {

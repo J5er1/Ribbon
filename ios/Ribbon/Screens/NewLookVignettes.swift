@@ -32,6 +32,7 @@ struct NewLookVignette: View {
         case .readTonight: tonight
         case .listenTogether: listening
         case .onePage: onePage
+        case .theirPage: theirPage
         case .takeTurns: turns
         case .givenWord: word
         case .laidRibbon: laid
@@ -158,7 +159,29 @@ struct NewLookVignette: View {
         }
     }
 
-    /// A page in two halves: yours read, and then theirs lit.
+    /// Somebody's page: their ribbon let down into the book's colour, and
+    /// what they left under it.
+    private var theirPage: some View {
+        VStack(spacing: 14) {
+            BookCloth.color("RUT")
+                .overlay(alignment: .top) { hanging(.rose, played ? 62 : 24, width: 26) }
+                .frame(height: 78)
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(0..<2, id: \.self) { line in
+                    HStack(spacing: 10) {
+                        hanging(.rose, 16, width: 6)
+                        Capsule().fill(Palette.text.opacity(0.3)).frame(width: [150, 118][line], height: 5)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18)
+        }
+        .frame(width: 220, height: 144, alignment: .top)
+        .background(PageInk.field)
+        .clipShape(RoundedRectangle(cornerRadius: RibbonShape.medium, style: .continuous))
+    }
+
     /// Two pages, in two hands, moving as one.
     private var onePage: some View {
         HStack(spacing: 18) {
@@ -179,6 +202,7 @@ struct NewLookVignette: View {
         }
     }
 
+    /// A page in two halves: yours read, and then theirs lit.
     private var turns: some View {
         HStack(alignment: .center, spacing: 20) {
             VStack(alignment: .leading, spacing: 12) {

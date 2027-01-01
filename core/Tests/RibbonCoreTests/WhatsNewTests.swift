@@ -13,7 +13,7 @@ final class WhatsNewTests: XCTestCase {
     func testTodaysRelease() {
         XCTAssertEqual(WhatsNew.releases.first?.id, "2026-12-one-page")
         XCTAssertEqual(WhatsNew.releases.first?.released, "2026-12-31")
-        XCTAssertEqual(WhatsNew.releases.first?.items, [.onePage])
+        XCTAssertEqual(WhatsNew.releases.first?.items, [.onePage, .theirPage])
         // The new look (A76–A80) before that.
         let newLook = WhatsNew.releases.dropFirst().first
         XCTAssertEqual(newLook?.id, "2026-12-new-look")
@@ -125,6 +125,7 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(WhatsNewItem.keepsake.rawValue, "keepsake")
         XCTAssertEqual(WhatsNewItem.whoComesIn.rawValue, "whoComesIn")
         XCTAssertEqual(WhatsNewItem.onePage.rawValue, "onePage")
+        XCTAssertEqual(WhatsNewItem.theirPage.rawValue, "theirPage")
         let json = try JSONEncoder().encode([WhatsNewItem.original, .ownVersion, .followingWords])
         XCTAssertEqual(String(decoding: json, as: UTF8.self), #"["original","ownVersion","followingWords"]"#)
     }
