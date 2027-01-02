@@ -250,6 +250,12 @@ extension Copy {
     static let whatsNewMarksLiveTitle = "See each other's marks as they're made"
     static let whatsNewMarksLiveBody =
         "When you're both in the book, a highlight or a note one of you makes appears on the other's page, without opening it again."
+    static let whatsNewScanTitle = "Scan to join"
+    static let whatsNewScanBody =
+        "An invite now has a code under it. Someone beside you can point their camera at it, and whatever they have open, Ribbon asks if they want to join."
+    static let whatsNewSigningOutTitle = "Signed out is out"
+    static let whatsNewSigningOutBody =
+        "Signing out now takes your name, your group and your notes off this phone. They are all there when you sign back in."
     static let whatsNewOnePageTitle = "One page between you"
     static let whatsNewOnePageBody =
         "Read with someone and your pages stay together. Scroll on either phone and both move, live, to the same verse. Tap “Read on my own” whenever you like."

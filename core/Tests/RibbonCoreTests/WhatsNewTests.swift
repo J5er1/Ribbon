@@ -11,44 +11,49 @@ final class WhatsNewTests: XCTestCase {
     // MARK: Today's release
 
     func testTodaysRelease() {
-        XCTAssertEqual(WhatsNew.releases.first?.id, "2026-12-one-page")
-        XCTAssertEqual(WhatsNew.releases.first?.released, "2026-12-31")
-        XCTAssertEqual(WhatsNew.releases.first?.items, [.onePage, .theirPage])
+        XCTAssertEqual(WhatsNew.releases.first?.id, "2027-01-scan")
+        XCTAssertEqual(WhatsNew.releases.first?.released, "2027-01-02")
+        XCTAssertEqual(WhatsNew.releases.first?.items, [.scanInvite, .signingOut])
+        // One page (A82) before that.
+        let onePage = WhatsNew.releases.dropFirst().first
+        XCTAssertEqual(onePage?.id, "2026-12-one-page")
+        XCTAssertEqual(onePage?.released, "2026-12-31")
+        XCTAssertEqual(onePage?.items, [.onePage, .theirPage])
         // The new look (A76–A80) before that.
-        let newLook = WhatsNew.releases.dropFirst().first
+        let newLook = WhatsNew.releases.dropFirst(2).first
         XCTAssertEqual(newLook?.id, "2026-12-new-look")
         XCTAssertEqual(newLook?.released, "2026-12-30")
         XCTAssertEqual(
             newLook?.items,
             [.newLook, .saidBack, .marksLive, .catchUp, .readTonight, .listenTogether, .takeTurns, .givenWord, .laidRibbon, .keepsake, .whoComesIn])
         // Cards the room writes (A75) before that.
-        let cards = WhatsNew.releases.dropFirst(2).first
+        let cards = WhatsNew.releases.dropFirst(3).first
         XCTAssertEqual(cards?.id, "2026-10-cards")
         XCTAssertEqual(cards?.items, [.askTheRoom])
         // The visual pass (A74) before that.
-        let light = WhatsNew.releases.dropFirst(3).first
+        let light = WhatsNew.releases.dropFirst(4).first
         XCTAssertEqual(light?.id, "2026-10-light")
         XCTAssertEqual(light?.items, [.softLight, .quotedMarks, .numbersStay, .wavesFill])
         // Closing a room (A73) before that.
-        let closing = WhatsNew.releases.dropFirst(4).first
+        let closing = WhatsNew.releases.dropFirst(5).first
         XCTAssertEqual(closing?.id, "2026-10-closing")
         XCTAssertEqual(closing?.items, [.closingARoom])
         // Being found (A72) before that.
-        let found = WhatsNew.releases.dropFirst(5).first
+        let found = WhatsNew.releases.dropFirst(6).first
         XCTAssertEqual(found?.id, "2026-10-found")
         XCTAssertEqual(found?.items, [.findARoom, .beingFound])
         // A room of twelve (A70) before that.
-        let twelve = WhatsNew.releases.dropFirst(6).first
+        let twelve = WhatsNew.releases.dropFirst(7).first
         XCTAssertEqual(twelve?.id, "2026-10-twelve")
         XCTAssertEqual(twelve?.items, [.roomOfTwelve, .fourInks])
         // The front of the book (A67–A69) before that.
-        let flyleaf = WhatsNew.releases.dropFirst(7).first
+        let flyleaf = WhatsNew.releases.dropFirst(8).first
         XCTAssertEqual(flyleaf?.id, "2026-10-flyleaf")
         XCTAssertEqual(
             flyleaf?.items,
             [.flyleaf, .yourShelf, .versionsByReading, .yourPage, .typeface, .notificationsByName, .quietHoursNight])
         // The Hebrew made easy to read (A66) belongs to the release before that.
-        let following = WhatsNew.releases.dropFirst(8).first
+        let following = WhatsNew.releases.dropFirst(9).first
         XCTAssertEqual(following?.id, "2026-10-following")
         XCTAssertEqual(
             following?.items,
@@ -59,7 +64,7 @@ final class WhatsNewTests: XCTestCase {
     // and every thing new told in exactly one of them.
     func testTheListReadsNewestFirstAndTellsEachThingOnce() {
         let ids = WhatsNew.releases.map(\.id)
-        XCTAssertEqual(ids, ["2026-12-one-page", "2026-12-new-look", "2026-10-cards", "2026-10-light", "2026-10-closing", "2026-10-found", "2026-10-twelve", "2026-10-flyleaf", "2026-10-following", "2026-10-original"])
+        XCTAssertEqual(ids, ["2027-01-scan", "2026-12-one-page", "2026-12-new-look", "2026-10-cards", "2026-10-light", "2026-10-closing", "2026-10-found", "2026-10-twelve", "2026-10-flyleaf", "2026-10-following", "2026-10-original"])
         XCTAssertEqual(Set(ids).count, ids.count)
         let days = WhatsNew.releases.map(\.released)
         XCTAssertTrue(days.allSatisfy { $0.count == 10 })
@@ -74,17 +79,17 @@ final class WhatsNewTests: XCTestCase {
     func testAnUpdaterWhoSawAnEarlierOneSeesThisOne() {
         XCTAssertEqual(
             WhatsNew.toShow(lastSeen: "2026-10-closing", hasHistory: true, plainLaunch: true)?.id,
-            "2026-12-one-page")
+            "2027-01-scan")
         XCTAssertEqual(
             WhatsNew.toShow(lastSeen: "2026-10-found", hasHistory: true, plainLaunch: true)?.id,
-            "2026-12-one-page")
+            "2027-01-scan")
         XCTAssertEqual(
             WhatsNew.toShow(lastSeen: "2026-10-original", hasHistory: true, plainLaunch: true)?.id,
-            "2026-12-one-page")
+            "2027-01-scan")
         XCTAssertEqual(
             WhatsNew.seenAfter(lastSeen: "2026-10-closing", hasHistory: true, plainLaunch: true, shown: true),
-            "2026-12-one-page")
-        XCTAssertNil(WhatsNew.toShow(lastSeen: "2026-12-one-page", hasHistory: true, plainLaunch: true))
+            "2027-01-scan")
+        XCTAssertNil(WhatsNew.toShow(lastSeen: "2027-01-scan", hasHistory: true, plainLaunch: true))
     }
 
     func testItemRawValues() throws {
@@ -126,6 +131,8 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(WhatsNewItem.whoComesIn.rawValue, "whoComesIn")
         XCTAssertEqual(WhatsNewItem.onePage.rawValue, "onePage")
         XCTAssertEqual(WhatsNewItem.theirPage.rawValue, "theirPage")
+        XCTAssertEqual(WhatsNewItem.scanInvite.rawValue, "scanInvite")
+        XCTAssertEqual(WhatsNewItem.signingOut.rawValue, "signingOut")
         let json = try JSONEncoder().encode([WhatsNewItem.original, .ownVersion, .followingWords])
         XCTAssertEqual(String(decoding: json, as: UTF8.self), #"["original","ownVersion","followingWords"]"#)
     }

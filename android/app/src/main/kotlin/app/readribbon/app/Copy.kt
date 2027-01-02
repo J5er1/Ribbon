@@ -773,6 +773,10 @@ object Copy {
      * string belongs here, so it was lifted on the way across.
      */
     const val SEND_THE_INVITE = "Send the invite"
+
+    /** Beside the code, under the button that sends the link (A84). */
+    const val SCAN_THE_INVITE = "Together now? They can point their camera at this."
+    const val INVITE_CODE_LABEL = "Invite code, for a camera"
     const val NAME_THIS_ROOM = "Name this room"
     const val ROOM_HOLDS_TWELVE = "A room holds twelve. Start another for the rest."
 
@@ -1243,6 +1247,11 @@ object Copy {
     const val DOWNLOADS = "Downloads"
     const val PLAN = "Plan"
     const val SIGN_OUT = "Sign out"
+    const val SIGNING_OUT = "Signing out"
+    /** Asked only when something here has not reached the account (A83). */
+    const val SIGN_OUT_UNSENT_QUESTION =
+        "Some of what you've done here hasn't been saved to your account yet. Sign out and lose it?"
+    const val SIGN_OUT_ANYWAY = "Sign out anyway"
     const val DELETE_ACCOUNT = "Delete account"
     const val TRANSLATION = "Translation"
     const val TEXT_SIZE = "Text size"
@@ -1586,6 +1595,7 @@ object Copy {
      * another release's words.
      */
     fun whatsNewTitle(releaseID: String): String = when (releaseID) {
+        "2027-01-scan" -> "Easier to come in"
         "2026-10-original" -> "The words under the words"
         "2026-10-following" -> "Staying on the same page"
         "2026-10-flyleaf" -> "The front of the book"
@@ -1830,6 +1840,16 @@ object Copy {
 
     /** What's new (A75): the question in the picture, as someone would ask it. */
     const val WHATS_NEW_ASK_QUESTION = "What would you have said to him?"
+
+    /** What's new (A84): the invite as a code. */
+    const val WHATS_NEW_SCAN_TITLE = "Scan to join"
+    const val WHATS_NEW_SCAN_BODY =
+        "An invite now has a code under it. Someone beside you can point their camera at it, and whatever they have open, Ribbon asks if they want to join."
+
+    /** What's new (A83): what signing out takes, and that it comes back. */
+    const val WHATS_NEW_SIGNING_OUT_TITLE = "Signed out is out"
+    const val WHATS_NEW_SIGNING_OUT_BODY =
+        "Signing out now takes your name, your group and your notes off this phone. They are all there when you sign back in."
 }
 
 /** First names only, everywhere a person is addressed in a line of copy. */

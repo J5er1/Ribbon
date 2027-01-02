@@ -7254,6 +7254,42 @@ I49. **The screens the new look had not reached.** The owner: *"Can we polish
       - "I'm thirteen or older" is drawn as a button. It looked like a label.
       - What you're told calls a group what the rest of the app calls it.
 
+A83. **Sign out signs you out.** The owner: *"The sign-out button didn't
+     actually work, and it automatically signed into my account."* It dropped
+     the session and left the person's name, group and notes on the screen,
+     so nothing looked signed out; and the browser remembered them, so
+     "Continue in a browser" let the same person straight back in.
+     - What the phone still owes the account goes up first, then the person
+       goes from the phone and the way in comes up. How the page is set
+       stays: it is the phone's. Anything that could not be sent is asked
+       about before it is lost.
+     - The browser asks who you are every time.
+     - Somebody else signing in on a phone that holds another account's things
+       starts clean. They used to be given those things: every note and mark
+       was relabelled with the new account's id and sent up as theirs. A
+       person who has never had an account still keeps what they made.
+     - Joining "as someone else" on Android drops the session alone, because
+       the join is still on screen; the new account clears the phone as it
+       comes in.
+
+A84. **An invite can be scanned, and always asks.** The owner: *"it would be
+     better if the app generated a QR code because doing these links kind of
+     sucks, and they're also really finicky."* And of a link that was opened:
+     *"it just opens ribbon no invite accept or anything."*
+     - The same link is drawn as a code under "Send the invite", in the invite
+       sheet and on the way in. It is dark on light whatever the room wears,
+       and it changes when the link does. Android draws it with ZXing's
+       encoder; there is no scanner in either app, because the phone's own
+       camera is one.
+     - On the iPhone, an invite opened while any sheet was up was lost: only
+       the menu made way for it. Now whatever sheet is up goes first, and the
+       invite follows it.
+     - The button that sends the link could be missing just after signing in.
+       The sign-in was taken off the screen the moment there was a session,
+       before it had finished. It stays until it has, and the link is made
+       after it, on both phones.
+     - What's new tells of this and of A83 together, as "Easier to come in".
+
 ## Licensed translations (decided: API.Bible)
 
 Open question §16.8 is now part-decided: **NKJV plus two undecided

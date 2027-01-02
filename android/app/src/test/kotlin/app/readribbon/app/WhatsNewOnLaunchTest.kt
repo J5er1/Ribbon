@@ -16,6 +16,8 @@ import app.readribbon.screens.LONG_LOOP_MS
 import app.readribbon.screens.LOOP_MS
 import app.readribbon.screens.STILL_AT
 import app.readribbon.screens.askTheRoomFrame
+import app.readribbon.screens.scanInviteFrame
+import app.readribbon.screens.signingOutFrame
 import app.readribbon.screens.beingFoundFrame
 import app.readribbon.screens.body
 import app.readribbon.screens.closingFrame
@@ -680,6 +682,8 @@ class WhatsNewOnLaunchTest {
             WhatsNewItem.numbersStay to ::numbersFrame,
             WhatsNewItem.wavesFill to ::wavesFrame,
             WhatsNewItem.askTheRoom to ::askTheRoomFrame,
+            WhatsNewItem.scanInvite to ::scanInviteFrame,
+            WhatsNewItem.signingOut to ::signingOutFrame,
         )) {
             val timeline = item.timeline
             val breath = stillFor(timeline.loopMs, timeline.stillAt, frame)
@@ -704,6 +708,7 @@ class WhatsNewOnLaunchTest {
         assertEquals("6 October 2026", Copy.whatsNewReleased("2026-10-06"))
         assertEquals("7 October 2026", Copy.whatsNewReleased("2026-10-07"))
         assertEquals("18 October 2026", Copy.whatsNewReleased("2026-10-18"))
+        assertEquals("Easier to come in", Copy.whatsNewTitle("2027-01-scan"))
         assertEquals("A question of your own", Copy.whatsNewTitle("2026-10-cards"))
         assertEquals("Light, and the finer points", Copy.whatsNewTitle("2026-10-light"))
         assertEquals("When a room is done", Copy.whatsNewTitle("2026-10-closing"))

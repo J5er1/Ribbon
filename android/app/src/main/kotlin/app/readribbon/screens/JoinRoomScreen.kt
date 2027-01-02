@@ -400,6 +400,10 @@ fun JoinFlow(
                         onJoinAsSomeoneElse = if (model.isSignedIn) {
                             {
                                 model.viewModelScope.launch {
+                                    // The session alone: this screen is
+                                    // still up, and a different account
+                                    // clears the phone as it comes in (A83).
+                                    model.refreshFromRemote()
                                     model.signOutRemote()
                                     phase = JoinPhase.SignIn
                                 }

@@ -33,6 +33,8 @@ struct NewLookVignette: View {
         case .listenTogether: listening
         case .onePage: onePage
         case .theirPage: theirPage
+        case .scanInvite: scanInvite
+        case .signingOut: signingOut
         case .takeTurns: turns
         case .givenWord: word
         case .laidRibbon: laid
@@ -159,6 +161,50 @@ struct NewLookVignette: View {
         }
     }
 
+    /// The code, and a camera's corners closing on it.
+    private var scanInvite: some View {
+        InviteCode(link: URL(string: "https://readribbon.app")!)
+            .frame(width: 96, height: 96)
+            .overlay {
+                CameraCorners()
+                    .stroke(Palette.chartreuse, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    .padding(played ? -12 : -22)
+                    .opacity(played ? 1 : 0)
+            }
+    }
+
+    /// A page with your ribbon and your lines on it; then they go, and it is
+    /// the way in again.
+    private var signingOut: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(0..<4, id: \.self) { line in
+                Capsule()
+                    .fill(line == 1 ? Ink.indigo.color : Palette.text.opacity(0.3))
+                    .frame(width: [150, 128, 142, 96][line], height: 5)
+            }
+        }
+        .opacity(played ? 0 : 1)
+        .frame(width: 220, height: 128, alignment: .leading)
+        .padding(.leading, 20)
+        .frame(width: 220, height: 128)
+        .overlay(alignment: .topTrailing) {
+            hanging(.indigo, 72, width: 22)
+                .offset(y: played ? -80 : 0)
+                .padding(.trailing, 22)
+        }
+        .overlay {
+            Image(systemName: "arrow.right")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(BookCloth.ink)
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(Palette.chartreuse))
+                .scaleEffect(played ? 1 : 0.6)
+                .opacity(played ? 1 : 0)
+        }
+        .background(PageInk.field)
+        .clipShape(RoundedRectangle(cornerRadius: RibbonShape.medium, style: .continuous))
+    }
+
     /// Somebody's page: their ribbon let down into the book's colour, and
     /// what they left under it.
     private var theirPage: some View {
@@ -274,5 +320,22 @@ struct NewLookVignette: View {
                 }
                 .padding(.trailing, 12)
             }
+    }
+}
+
+/// The four corners a camera puts round what it has found.
+private struct CameraCorners: Shape {
+    func path(in rect: CGRect) -> Path {
+        let arm: CGFloat = 20
+        var path = Path()
+        for (x, y, dx, dy) in [
+            (rect.minX, rect.minY, arm, arm), (rect.maxX, rect.minY, -arm, arm),
+            (rect.minX, rect.maxY, arm, -arm), (rect.maxX, rect.maxY, -arm, -arm),
+        ] {
+            path.move(to: CGPoint(x: x + dx, y: y))
+            path.addLine(to: CGPoint(x: x, y: y))
+            path.addLine(to: CGPoint(x: x, y: y + dy))
+        }
+        return path
     }
 }

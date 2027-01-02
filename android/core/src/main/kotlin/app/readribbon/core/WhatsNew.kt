@@ -135,6 +135,12 @@ enum class WhatsNewItem {
      * and cards open for everyone when the last answer is in (A75).
      */
     askTheRoom,
+
+    /** An invite as a code for a camera, which always asks (A84). */
+    scanInvite,
+
+    /** Signing out takes the person off the phone (A83). */
+    signingOut,
 }
 
 /**
@@ -156,6 +162,11 @@ object WhatsNew {
      * are simply how the app is now — there for the reading, from You.
      */
     val releases: List<WhatsNewRelease> = listOf(
+        WhatsNewRelease(
+            id = "2027-01-scan",
+            released = "2027-01-02",
+            items = listOf(WhatsNewItem.scanInvite, WhatsNewItem.signingOut),
+        ),
         WhatsNewRelease(
             id = "2026-10-cards",
             released = "2026-10-18",

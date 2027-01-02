@@ -484,7 +484,7 @@ struct RootView: View {
                 // no longer there standing over the room that replaces them.
                 if !stillHere { menu = nil }
             }
-            .onChange(of: model.pendingInvite) { _, pending in
+            .onChange(of: model.pendingInvite) { before, pending in
                 // A tapped invite link is the strongest possible statement
                 // of intent (S16): it closes the menu rather than arriving
                 // underneath it, the way it wins over onboarding's step.
@@ -494,10 +494,17 @@ struct RootView: View {
                 // sheet is the one that gets dropped. So the cover goes
                 // first and the join follows it — which is also what it
                 // looks like: the menu leaves, then the invite arrives.
-                guard pending != nil, menu != nil else { return }
-                deferredInvite = pending
-                model.pendingInvite = nil
-                menu = nil
+                guard let pending, before == nil else { return }
+                if menu != nil {
+                    deferredInvite = pending
+                    model.pendingInvite = nil
+                    menu = nil
+                } else if let over = Self.sheetInTheWay {
+                    // Any other sheet, from whichever page put it up (A84).
+                    // The join was asked for under it, and never came.
+                    model.pendingInvite = nil
+                    over.dismiss(animated: true) { model.pendingInvite = pending }
+                }
             }
             .onChange(of: menu) { _, open in
                 if open == nil, let held = deferredInvite {
@@ -710,6 +717,16 @@ struct RootView: View {
 
     /// The pending invite, bindable for the sheet without dragging
     /// @Bindable through the environment.
+    /// Who is showing a sheet over the four places, if anybody is. One
+    /// already on its way down is not in the way.
+    private static var sheetInTheWay: UIViewController? {
+        let root = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+            .first
+        guard let root, let shown = root.presentedViewController, !shown.isBeingDismissed else { return nil }
+        return root
+    }
+
     private var pendingInviteBinding: Binding<PendingInvite?> {
         Binding(
             get: { model.pendingInvite },

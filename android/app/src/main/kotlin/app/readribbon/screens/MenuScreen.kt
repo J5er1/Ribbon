@@ -1108,7 +1108,7 @@ private fun YouMenu(
         // The account (§6.10). It draws its own heading, because there are
         // builds where it draws nothing at all and a heading over nothing is
         // worse than no heading — see [AccountSection].
-        AccountSection(model = model, onDelete = { confirmDelete = true })
+        AccountSection(model = model, onSignedOut = onDismiss, onDelete = { confirmDelete = true })
 
         UpdateSection(model = model)
 
@@ -2240,10 +2240,12 @@ private fun RoomBeingFound(model: AppModel, room: Room) {
  * not a nag — one quiet line, and the reason stated plainly.
  */
 @Composable
-private fun AccountSection(model: AppModel, onDelete: () -> Unit) {
+private fun AccountSection(model: AppModel, onSignedOut: () -> Unit, onDelete: () -> Unit) {
     // Saveable: a code already emailed must still be being waited for after
     // a push and a pop.
     var signingIn by rememberSaveable { mutableStateOf(false) }
+    var signingOut by remember { mutableStateOf(false) }
+    var askAboutUnsent by remember { mutableStateOf(false) }
     var passkeyLine by rememberSaveable { mutableStateOf<String?>(null) }
 
     val reduceMotion = rememberReduceMotion()
@@ -2257,6 +2259,20 @@ private fun AccountSection(model: AppModel, onDelete: () -> Unit) {
     // clearest kind of design defect and it was on the screen the owner said
     // was not designed well.
     if (model.remote == null) return
+
+    fun signOut(leavingUnsent: Boolean = false) {
+        if (signingOut) return
+        signingIn = false
+        signingOut = true
+        // Signing out must finish whatever happens to this screen.
+        model.viewModelScope.launch {
+            try {
+                if (model.signOut(leavingUnsent)) onSignedOut() else askAboutUnsent = true
+            } finally {
+                signingOut = false
+            }
+        }
+    }
 
     fun addPasskey() {
         val host = activity ?: return
@@ -2369,14 +2385,9 @@ private fun AccountSection(model: AppModel, onDelete: () -> Unit) {
                         )
                     }
                     Setting(
-                        title = Copy.SIGN_OUT,
+                        title = if (signingOut) Copy.SIGNING_OUT else Copy.SIGN_OUT,
                         chevron = false,
-                        onClick = {
-                            signingIn = false
-                            // Signing out must finish whatever happens to
-                            // this screen.
-                            model.viewModelScope.launch { model.signOutRemote() }
-                        },
+                        onClick = { signOut() },
                     )
                 }
             }
@@ -2409,6 +2420,23 @@ private fun AccountSection(model: AppModel, onDelete: () -> Unit) {
         modifier = Modifier.offset(x = QuietControlInset),
         onClick = onDelete,
     )
+
+    if (askAboutUnsent) {
+        RibbonConfirmDialog(
+            question = Copy.SIGN_OUT_UNSENT_QUESTION,
+            onDismiss = { askAboutUnsent = false },
+        ) {
+            ConfirmChoice(
+                title = Copy.SIGN_OUT_ANYWAY,
+                destructive = true,
+                onClick = {
+                    askAboutUnsent = false
+                    signOut(leavingUnsent = true)
+                },
+            )
+            ConfirmChoice(title = Copy.NEVER_MIND, onClick = { askAboutUnsent = false })
+        }
+    }
 }
 
 /**

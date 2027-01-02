@@ -646,6 +646,10 @@ enum Copy {
     static let downloads = "Downloads"
     static let plan = "Plan"
     static let signOut = "Sign out"
+    static let signingOut = "Signing out"
+    /// Asked only when something here has not reached the account (A83).
+    static let signOutUnsentQuestion = "Some of what you've done here hasn't been saved to your account yet. Sign out and lose it?"
+    static let signOutAnyway = "Sign out anyway"
     static let deleteAccount = "Delete account"
     static let translation = "Translation"
     static let textSize = "Text size"
@@ -916,6 +920,7 @@ enum Copy {
     /// borrowing another release's words.
     static func whatsNewTitle(_ releaseID: String) -> String {
         switch releaseID {
+        case "2027-01-scan": return "Easier to come in"
         case "2026-12-one-page": return "On the same page"
         case "2026-12-new-look": return "Your open book"
         case "2026-10-original": return "The words under the words"

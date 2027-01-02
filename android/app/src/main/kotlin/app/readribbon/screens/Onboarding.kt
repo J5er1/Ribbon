@@ -57,7 +57,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -69,7 +68,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -858,7 +856,12 @@ private fun InviteStep(
     // `.onAppear`
     // `createInvite` registers the link itself; a second push here repeated
     // the whole of it, including re-uploading the sender's portrait.
-    LaunchedEffect(model.currentRoom?.id) {
+    // Signing in is not over when there is a session: what this phone holds
+    // is still becoming the account's, and the thread doing it must stay up.
+    var signingIn by remember { mutableStateOf(false) }
+    val needsAccount = model.remote != null && (!model.isSignedIn || signingIn)
+    LaunchedEffect(needsAccount) { if (needsAccount) signingIn = true }
+    LaunchedEffect(model.currentRoom?.id, needsAccount) {
         model.currentRoom?.let { room -> onInvite(model.createInvite(room)) }
     }
 
@@ -871,7 +874,7 @@ private fun InviteStep(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 44.dp),
         )
 
-        if (model.remote != null && !model.isSignedIn) {
+        if (needsAccount) {
             // A link handed out signed-out is a dead link — the account
             // happens here, where it's honestly needed. The quiet ways past
             // (pick a book, invite later) stand.
@@ -885,12 +888,14 @@ private fun InviteStep(
             SignInInline(
                 model = model,
                 modifier = Modifier.padding(horizontal = 40.dp),
-                onSignedIn = {
-                    model.currentRoom?.let { room -> onInvite(model.createInvite(room)) }
-                },
+                onSignedIn = { signingIn = false },
             )
         } else if (invite != null) {
-            SendTheInviteCapsule(invite, onHandedOut = { model.inviteWasHandedOut(invite) })
+            InviteHandOut(
+                invite = invite,
+                onHandedOut = { model.inviteWasHandedOut(invite) },
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
         }
 
         // You can read alone immediately while the invite is out — the
@@ -903,40 +908,6 @@ private fun InviteStep(
         )
         QuietControl(title = Copy.INVITE_LATER, onClick = onDone)
     }
-}
-
-/**
- * SwiftUI's `ShareLink`, said in Android's terms: one plain-text intent
- * through the system chooser. The link is the whole item, exactly as it is
- * there — no subject, no preview title, nothing about the room.
- *
- * The invite sheet (S15) draws the same capsule and keeps its own copy;
- * neither file owns the other, and this one is the onboarding step's.
- */
-@Composable
-private fun SendTheInviteCapsule(invite: Invite, onHandedOut: () -> Unit) {
-    val context = LocalContext.current
-    Text(
-        text = Copy.SEND_THE_INVITE,
-        style = RibbonType.ui(17f, FontWeight.Medium),
-        color = Palette.ground,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .clip(RoundedCornerShape(percent = 50))
-            .background(Palette.chartreuse)
-            .clickable(role = Role.Button) {
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, invite.url())
-                }
-                context.startActivity(Intent.createChooser(send, null))
-                // Out, as opposed to merely minted — which is the whole of
-                // what S15's pending line on the room is about.
-                onHandedOut()
-            }
-            .heightIn(min = TouchTarget)
-            .padding(horizontal = 28.dp, vertical = 13.dp),
-    )
 }
 
 /**

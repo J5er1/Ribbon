@@ -827,3 +827,27 @@ Seen on a phone, with a real group:
 - In a group of three or more, hold "thinking of you" on one person's page:
   only that person is told.
 - In the book, tap the ribbon: every row goes to its verse.
+
+## 17. Signing out (A83)
+
+Seen on both phones, with two accounts:
+
+- Sign out: the way in comes up, with no name or group left. Sign in again:
+  the group, the notes and the marks are back.
+- "Continue in a browser" after signing out asks who you are.
+- Sign out, then sign in as somebody else: nothing of the first person's is
+  there, and the first person's notes still say they wrote them.
+- In airplane mode, mark a verse and sign out: it asks before losing it.
+- On Android, open an invite and join as someone else.
+
+## 18. Invites by camera (A84)
+
+Seen on both phones:
+
+- Scan the code with the other phone's camera, with Ribbon on Home, with a
+  book open, with the menu open and with a sheet up: the invite asks every
+  time. Again with Ribbon closed.
+- "Get a new link": the code changes, and the old one says it has ended.
+- Sign in from the invite step with an emailed code: the button and the code
+  are both there afterwards.
+- On Android, the largest text size: the whole sheet can be reached.

@@ -52,7 +52,7 @@ struct SettingsScreen: View {
                 }
                 .padding(.top, 20)
 
-                AccountSection()
+                AccountSection(asking: $deleting, onSignedOut: onClose)
                     .padding(.top, 36)
                 if model.remote != nil {
                     OutlinePlate(title: Copy.deleteAccount, destructive: true, action: askAboutDeleting)

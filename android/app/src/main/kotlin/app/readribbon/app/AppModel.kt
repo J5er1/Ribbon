@@ -47,6 +47,7 @@ import app.readribbon.core.Membership
 import app.readribbon.core.Note
 import app.readribbon.core.NoteKind
 import app.readribbon.core.Person
+import app.readribbon.core.PhoneHolder
 import app.readribbon.core.QuietDay
 import app.readribbon.core.Reading
 import app.readribbon.core.ReadingPoint
@@ -2681,6 +2682,7 @@ class AppModel(
     suspend fun verifySignInCode(email: String, code: String) {
         val remote = this.remote ?: throw SupabaseError.NotSignedIn
         val uid = remote.verify(email = email, code = code)
+        makeWay(uid)
         if (state.me == null) {
             // Signing in before this device has a person: a new phone, or a
             // reinstall the keystore didn't outlive. Carrying your room
@@ -2816,6 +2818,7 @@ class AppModel(
     suspend fun signInWithPasskey(context: Context) {
         val remote = this.remote ?: throw SupabaseError.NotSignedIn
         val uid = remote.signInWithPasskey(context)
+        makeWay(uid)
         if (state.me == null) restorePerson(uid)
         adoptRemoteIdentity(uid)
         reconcileOwnProfile()
@@ -2837,6 +2840,7 @@ class AppModel(
             email = auth0User.email,
             refreshToken = auth0User.refreshToken,
         )
+        makeWay(uid)
         if (state.me == null) restorePerson(uid)
         adoptRemoteIdentity(uid)
         reconcileOwnProfile()
@@ -2845,11 +2849,96 @@ class AppModel(
         registerForPush()
     }
 
+    /** The session dropped, and nothing else: see [signOut] for the rest. */
     suspend fun signOutRemote() {
         forgetPush()
         remote?.signOut()
         // Nobody to pull for any more.
         RoomWatch.stop(appContext)
+    }
+
+    /**
+     * Sign out (A83): what this phone still owes the account goes up, and
+     * then the person goes from the phone with the session. It used to drop
+     * the session alone, so the name and the group stayed on the screen and
+     * nothing looked signed out.
+     *
+     * False when something could not be sent, and nothing was done: the
+     * caller asks, and calls again with [leavingUnsent].
+     */
+    suspend fun signOut(leavingUnsent: Boolean = false): Boolean {
+        if (!leavingUnsent) {
+            refreshFromRemote()
+            if (owesTheAccount) return false
+        }
+        signOutRemote()
+        clearThisPhone()
+        // Nobody here to be present: the room's line is put down.
+        openRoomChannel()
+        return true
+    }
+
+    /** Whether anything said here has not reached the account. */
+    private val owesTheAccount: Boolean
+        get() = pendingRoomPushes.isNotEmpty() || pendingNotePushes.isNotEmpty() ||
+            pendingNoteDeletes.isNotEmpty() || pendingHighlightDeletes.isNotEmpty() ||
+            unsaid.isNotEmpty() ||
+            state.invitesNotYetPushed.any { it in state.invitesHandedOut }
+
+    /**
+     * Before an account is adopted: if this phone holds a different account's
+     * things, they go first (A83). Without this they were given the new
+     * account's id and pushed as theirs. A person who has never had an
+     * account keeps everything, and it becomes the account's.
+     *
+     * Who they are is asked for first, so that one person becomes the other
+     * in a single step: with nobody here for a moment, the four questions
+     * would come up over whatever they were signing in from.
+     */
+    private suspend fun makeWay(uid: Uuid) {
+        if (PhoneHolder.makesWay(account = uid, held = state.accountID)) {
+            val row = runCatching { remote?.fetchOwnProfile() }.getOrNull()
+            clearThisPhone()
+            if (row != null) {
+                state = state.copy(
+                    me = Person(
+                        id = uid,
+                        name = row.name,
+                        portraitPath = null,
+                        translation = TranslationID(rawValue = row.translation)))
+            }
+        }
+        state = state.copy(accountID = uid)
+        persist()
+    }
+
+    /**
+     * The person gone from this phone, and what is the phone's own kept: how
+     * the page is set, and what it has already shown or asked.
+     */
+    private fun clearThisPhone() {
+        val recordings = state.notes.mapNotNull { it.audioPath }
+        persistScope.launch {
+            for (path in recordings) runCatching { store.audioFile(path).delete() }
+        }
+        state = AppState(
+            settings = state.settings,
+            hasSeenMarginHint = state.hasSeenMarginHint,
+            hasPulledTheFire = state.hasPulledTheFire,
+            hasAskedAboutNotifications = state.hasAskedAboutNotifications,
+            whatsNewSeen = state.whatsNewSeen,
+        )
+        pendingRoomPushes.clear()
+        pendingNotePushes.clear()
+        pendingNoteDeletes.clear()
+        pendingNoteDeleteShapes.clear()
+        pendingHighlightDeletes.clear()
+        pendingInvitePushes.clear()
+        unsaid.clear()
+        portraits.clear()
+        persist()
+        RoomWatch.stop(appContext)
+        refreshWidget()
     }
 
     // MARK: - The widget (S24)
@@ -3120,6 +3209,7 @@ class AppModel(
     suspend fun refreshFromRemote(): Arrivals {
         val remote = this.remote ?: return Arrivals.none
         if (!remote.isSignedIn) return Arrivals.none
+        val asker = remote.userID
         // Everything this device meant to say goes before the pull that would
         // otherwise contradict it. A rename, a take-back, an edit, a removed
         // highlight — the rename was the only one of the four that was ever
@@ -3191,6 +3281,8 @@ class AppModel(
         if (!serverCloses) remote.closingIsThere()?.let { serverCloses = it }
         if (!serverCardsByTheRoom) remote.roomCardsAreThere()?.let { serverCardsByTheRoom = it }
         val graph = runCatching { remote.pullRooms() }.getOrNull() ?: return Arrivals.none
+        // Nor folded in for somebody who signed out while it was coming (A83).
+        if (remote.userID != asker) return Arrivals.none
         val landed = merge(graph)
         announce(landed)
         refreshWidget()
@@ -4145,6 +4237,15 @@ class AppModel(
             }
             val model = AppModel(app, state, store, presence)
             model.remote = remote
+            // A phone signed in before the account was written down (A83).
+            model.state = model.state.copy(
+                accountID = PhoneHolder.account(
+                    recorded = state.accountID,
+                    signedInAs = remote?.userID,
+                    me = state.me?.id,
+                    hasSynced = state.notifiedThrough != null,
+                ),
+            )
             if (forBackgroundPull) return model
             model.loadPortraits()
             model.checkForUpdates()
