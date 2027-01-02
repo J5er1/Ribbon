@@ -11,17 +11,16 @@ struct InviteSheet: View {
     @Environment(\.dismiss) private var dismiss
     let room: Room
 
-    @State private var invite: Invite?
     @State private var sent = false
-    /// The link could not be made ready: the backend has not heard what it
-    /// should do (A79).
-    @State private var missed = false
+    /// Signing in is not over when there is a session: what this phone holds
+    /// is still becoming the account's.
+    @State private var signingIn = false
     @State private var renewing = false
     /// What came of asking for a new link.
     @State private var renewed: String?
 
     var body: some View {
-        let needsAccount = model.remote != nil && !model.isSignedIn
+        let needsAccount = model.remote != nil && (!model.isSignedIn || signingIn)
         let ink = model.me.map { model.ribbonInk(of: $0.id, in: room) } ?? .indigo
         let book = model.openReading(in: room).flatMap { Bible.book(id: $0.bookID)?.name }
         let message = Copy.inviteMessage(firstName(model.me?.name ?? ""), book ?? Copy.theBibleItself)
@@ -40,7 +39,8 @@ struct InviteSheet: View {
                     // The account happens here, at the moment it is needed,
                     // never as a wall at launch (§6.1, §6.10).
                     said(Copy.inviteNeedsSignIn)
-                    SignInInline(onSignedIn: { mint() })
+                    SignInInline(onSignedIn: { signingIn = false })
+                        .onAppear { signingIn = true }
                 } else {
                     // What they will get, as they will get it.
                     VStack(alignment: .leading, spacing: 6) {
@@ -54,22 +54,7 @@ struct InviteSheet: View {
                     .background(ink.color, in: UnevenRoundedRectangle(
                         topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 4, topTrailingRadius: 20, style: .continuous))
                     said(linkDoes)
-                    if let invite, model.linkIsReady(room) {
-                        ShareLink(item: invite.url(), message: Text(message)) {
-                            PlateWords(title: Copy.sendTheInvite)
-                        }
-                        .plated()
-                        // Opening the share sheet is the moment the link
-                        // leaves the phone (A37): from here on the room may
-                        // say the invite is out.
-                        .simultaneousGesture(TapGesture().onEnded {
-                            model.inviteWasHandedOut(invite)
-                            sent = true
-                        })
-                    } else if missed {
-                        said(Copy.linkNotReady)
-                        OutlinePlate(title: Copy.tryAgain) { mint() }
-                    }
+                    InviteHandOut(room: room, message: message, sent: $sent)
                     // The way back from a link that went somewhere it was
                     // not meant to (A79).
                     if model.serverDoors, model.hasLiveInvite(room) {
@@ -88,11 +73,10 @@ struct InviteSheet: View {
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        .presentationBackground(PageInk.raised)
+        .presentationBackground(Palette.ground)
         .presentationDetents([.fraction(0.72), .large])
-        .presentationCornerRadius(RibbonShape.group)
+        .presentationDragIndicator(.visible)
         .animation(RibbonMotion.arrive, value: renewed)
-        .task(id: room.id) { if !model.isFull(room), model.mayLetIn(room) { mint() } }
     }
 
     private var leader: String? {
@@ -111,25 +95,13 @@ struct InviteSheet: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Minting again reuses the live invite, and registers it once the
-    /// backend knows who is asking.
-    private func mint() {
-        let live = model.createInvite(for: room)
-        invite = live
-        missed = false
-        Task {
-            try? await model.pushInvite(live, for: room)
-            missed = !model.linkIsReady(room)
-        }
-    }
-
     private func renew() {
         renewing = true
         renewed = nil
         Task {
             defer { renewing = false }
             do {
-                invite = try await model.renewInvite(for: room)
+                _ = try await model.renewInvite(for: room)
                 sent = false
                 renewed = Copy.oldLinkIsDead
             } catch {
@@ -187,9 +159,9 @@ struct NewRoomSheet: View {
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        .presentationBackground(PageInk.raised)
+        .presentationBackground(Palette.ground)
         .presentationDetents([.large])
-        .presentationCornerRadius(RibbonShape.group)
+        .presentationDragIndicator(.visible)
     }
 
     private func choice(_ one: RoomDoor, _ title: String, _ detail: String) -> some View {

@@ -3,8 +3,8 @@ import RibbonCore
 
 // S12 — a person: someone in this room. Not a profile — there is nothing to
 // follow, nothing to score. No join date, no activity, no counts of
-// anything they've done. Their face on the bare ground, their ink, and what
-// they left here, in verse order (ledger A22a/A35).
+// anything they've done. Their ribbon in the open book's colour, and what they
+// left here, in verse order (ledger A22a/A35, I49).
 
 struct PersonScreen: View {
     @Environment(AppModel.self) private var model
@@ -18,6 +18,8 @@ struct PersonScreen: View {
     private enum Leaving { case confirm, notes }
     @State private var leaving: Leaving?
     @State private var showInkPicker = false
+    @State private var clothHeight: CGFloat = 360
+    @State private var onCloth = true
     @State private var removal: ConfirmState?
     @State private var removing = false
     @State private var refusal: String?
@@ -36,69 +38,26 @@ struct PersonScreen: View {
     }
 
     var body: some View {
-        RibbonScreen(title: person?.name ?? Copy.someone, onBack: { dismiss() }) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center, spacing: 18) {
-                    PortraitView(
-                        person: person, ink: membership?.ink, size: 96,
-                        image: model.portrait(personID))
-                    .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 10) {
-                        if let ink = membership?.ink {
-                            HStack(spacing: 8) {
-                                InkDot(ink: ink)
-                                Text(ink.displayName).font(RibbonType.ui(18)).foregroundStyle(Palette.text)
-                            }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(Copy.inkSpoken(yours: isMe, ink.displayName))
-                        }
-                        if isMe, model.inkIsIdentity(in: room) {
-                            QuietControl(title: Copy.changeYourInk) { showInkPicker = true }
-                        }
-                    }
-                }
-                .padding(.top, 4)
-
-                if theirNotes.isEmpty {
-                    Text(Copy.nothingLeftHereYet)
-                        .font(RibbonType.ui(18))
-                        .foregroundStyle(PageInk.muted)
-                        .padding(.top, 36)
-                } else {
-                    SettingsGroup(title: isMe ? Copy.whatYouLeft : Copy.whatTheyLeft(firstName(person?.name ?? Copy.someone))) {
-                        ForEach(theirNotes) { note in
-                            LeftNoteTile(note: note, room: room, mine: isMe, ink: membership?.ink ?? .clay) {
-                                onOpenVerse(note.verse, note.readingID)
-                            }
-                        }
-                    }
-                    .padding(.top, 36)
-                }
-
-                if isMe {
-                    OutlinePlate(title: Copy.leaveThisRoom, destructive: true) { leaving = .confirm }
-                        .padding(.top, 48)
-                } else if model.mayRemove(personID, from: room) {
-                    // Whoever keeps the room can take somebody out (A79).
-                    let name = firstName(person?.name ?? Copy.someone)
-                    OutlinePlate(title: Copy.remove(name), destructive: true) {
-                        removal = ConfirmState(question: Copy.removeQuestion(name), choices: [
-                            ConfirmChoice(Copy.removeKeepingNotes, destructive: true) { remove(andWhatTheyLeft: false) },
-                            ConfirmChoice(Copy.removeAndNotes, destructive: true) { remove(andWhatTheyLeft: true) },
-                        ])
-                    }
-                    .disabled(removing)
-                    .confirm($removal, dismissTitle: Copy.neverMind)
-                    .padding(.top, 48)
-                    if let refusal {
-                        Text(refusal)
-                            .font(RibbonType.ui(16))
-                            .foregroundStyle(PageInk.muted)
-                            .padding(.top, 12)
-                    }
+        GeometryReader { outer in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    cloth(safeTop: outer.safeAreaInsets.top)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { clothHeight = $0 }
+                    page
+                        .padding(.horizontal, PageInk.margin)
+                        .padding(.top, 28)
+                        .padding(.bottom, 24)
+                        .readableColumn()
                 }
             }
+            .scrollIndicators(.hidden)
+            .modifier(ClothUnderClock(clothHeight: clothHeight) { onCloth = $0 })
+            .ignoresSafeArea(edges: .top)
+            .wayBack { dismiss() }
         }
+        .room()
+        .clock(overLight: onCloth)
+        .toolbar(.hidden, for: .navigationBar)
         .confirm(leaveDialog)
         // Looked at: their arrival is not news any more. On the way out, so
         // that the row that led here is not gone while it is being left.
@@ -106,6 +65,95 @@ struct PersonScreen: View {
         .sheet(isPresented: $showInkPicker) {
             InkPickerSheet(room: room)
         }
+    }
+
+    // MARK: The cloth
+
+    /// The group's open book, with this one ribbon hanging in it (I49).
+    private func cloth(safeTop: CGFloat) -> some View {
+        let ink = model.ribbonInk(of: personID, in: room)
+        let face = model.portrait(personID)
+        return VStack(alignment: .leading, spacing: 0) {
+            PersonRibbon(ink: ink, letter: person?.monogram ?? "", width: 64, length: safeTop + 132)
+                .frame(maxWidth: .infinity)
+                .frame(height: safeTop + 148, alignment: .top)
+            HStack(alignment: .center, spacing: 16) {
+                if let face {
+                    PortraitView(person: person, ink: ink, size: 72, image: face)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(person?.name ?? Copy.someone)
+                        .font(RibbonType.displayMedium(40))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    if let picked = membership?.ink {
+                        Text(picked.displayName)
+                            .font(RibbonType.ui(18))
+                            .foregroundStyle(BookCloth.quiet)
+                            .accessibilityLabel(Copy.inkSpoken(yours: isMe, picked.displayName))
+                    }
+                }
+            }
+            if isMe, model.inkIsIdentity(in: room) {
+                OutlinePlate(title: Copy.changeYourInk, tone: .cloth) { showInkPicker = true }
+                    .padding(.top, 20)
+            } else if !isMe, !room.isPaused, let person, membership != nil {
+                // Together has it for the one other person; with more, it is
+                // here, on each one's own page.
+                ThinkingOfThem(person: person, ink: ink)
+                    .padding(.top, 20)
+            }
+        }
+        .foregroundStyle(BookCloth.ink)
+        .padding(.horizontal, PageInk.margin)
+        .padding(.bottom, 12)
+        .readableColumn()
+        .cloth(BookCloth.color(model.openReading(in: room)?.bookID ?? "RUT"))
+    }
+
+    // MARK: Under it
+
+    private var page: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if theirNotes.isEmpty {
+                Text(Copy.nothingLeftHereYet)
+                    .font(RibbonType.ui(18))
+                    .foregroundStyle(PageInk.muted)
+            } else {
+                SettingsGroup(title: isMe ? Copy.whatYouLeft : Copy.whatTheyLeft(firstName(person?.name ?? Copy.someone))) {
+                    ForEach(theirNotes) { note in
+                        LeftNoteTile(note: note, room: room, mine: isMe, ink: membership?.ink ?? .clay) {
+                            onOpenVerse(note.verse, note.readingID)
+                        }
+                    }
+                }
+            }
+
+            if isMe {
+                OutlinePlate(title: Copy.leaveThisRoom, destructive: true) { leaving = .confirm }
+                    .padding(.top, 48)
+            } else if model.mayRemove(personID, from: room) {
+                // Whoever keeps the room can take somebody out (A79).
+                let name = firstName(person?.name ?? Copy.someone)
+                OutlinePlate(title: Copy.remove(name), destructive: true) {
+                    removal = ConfirmState(question: Copy.removeQuestion(name), choices: [
+                        ConfirmChoice(Copy.removeKeepingNotes, destructive: true) { remove(andWhatTheyLeft: false) },
+                        ConfirmChoice(Copy.removeAndNotes, destructive: true) { remove(andWhatTheyLeft: true) },
+                    ])
+                }
+                .disabled(removing)
+                .confirm($removal, dismissTitle: Copy.neverMind)
+                .padding(.top, 48)
+                if let refusal {
+                    Text(refusal)
+                        .font(RibbonType.ui(16))
+                        .foregroundStyle(PageInk.muted)
+                        .padding(.top, 12)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// One dialog whose question changes: "Leave this room?" and then, on
@@ -151,9 +199,9 @@ struct PersonScreen: View {
     }
 }
 
-/// One thing they left: the verse in small caps, and under it the words
-/// once you have found them (or they are yours) — otherwise only that it
-/// is not yet found. Finding is done on the page, not here.
+/// One thing they left, drawn as Saved draws it: the words once you have
+/// found them (or they are yours) — otherwise only that it is waiting —
+/// and the verse under them. Finding is done on the page, not here.
 private struct LeftNoteTile: View {
     @Environment(AppModel.self) private var model
     let note: Note
@@ -173,11 +221,12 @@ private struct LeftNoteTile: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .top, spacing: 12) {
-                NoteMark(kind: note.kind, ink: ink, found: true, mine: mine, pending: note.isPending)
-                    .padding(.top, 6)
+            HStack(alignment: .top, spacing: 16) {
+                LogoRibbon()
+                    .fill(ink.color)
+                    .opacity(note.isPending ? 0.5 : 1)
+                    .frame(width: 12, height: 40)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(note.verse.formatted).font(RibbonType.uiMedium(16)).foregroundStyle(PageInk.muted)
                     if let words, !words.isEmpty {
                         Text(words)
                             .font(RibbonType.ui(18))
@@ -186,13 +235,17 @@ private struct LeftNoteTile: View {
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     } else if !found {
-                        Text(Copy.notYetFound).font(RibbonType.ui(18)).foregroundStyle(PageInk.muted)
+                        Text(Copy.waitsAtTheVerse).font(RibbonType.ui(18)).foregroundStyle(Palette.text)
+                    } else {
+                        Label(Copy.voiceNote, systemImage: "waveform").font(RibbonType.ui(18)).foregroundStyle(Palette.text)
                     }
+                    Text(note.verse.formatted).font(RibbonType.ui(16)).foregroundStyle(PageInk.muted)
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
+                Chevron().frame(height: 40)
             }
             .padding(.horizontal, RibbonShape.textInset)
-            .padding(.vertical, 14)
+            .padding(.vertical, 18)
             .frame(maxWidth: .infinity, minHeight: RibbonShape.rowHeight, alignment: .leading)
             .contentShape(Rectangle())
             .tile()
@@ -256,8 +309,8 @@ struct InkPickerSheet: View {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
-        .presentationBackground(PageInk.raised)
+        .presentationBackground(Palette.ground)
         .presentationDetents([.medium, .large])
-        .presentationCornerRadius(RibbonShape.group)
+        .presentationDragIndicator(.visible)
     }
 }

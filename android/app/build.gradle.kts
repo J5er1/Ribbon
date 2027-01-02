@@ -185,6 +185,8 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
     implementation(libs.auth0)
+    // The invite as a code for a camera (A84): the encoder alone, no scanner.
+    implementation(libs.zxing.core)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(libs.androidx.media3.exoplayer)
     // Push (S19): the six arrive when they happen, once the build carries a

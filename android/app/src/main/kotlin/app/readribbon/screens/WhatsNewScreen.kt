@@ -3,8 +3,6 @@ package app.readribbon.screens
 import android.graphics.BitmapFactory
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +16,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
@@ -88,9 +90,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.readribbon.app.Copy
@@ -126,6 +130,7 @@ import app.readribbon.design.room
 import app.readribbon.fire.drawEmber
 import app.readribbon.reading.LINE_HEBREW_SIZE
 import app.readribbon.reading.SELECTION_TINT
+import kotlin.math.roundToInt
 
 // What's new (A61, §12.3): one screen, once per release, between the launch
 // mark and the room.
@@ -501,6 +506,8 @@ internal val WhatsNewItem.title: String
         WhatsNewItem.numbersStay -> Copy.WHATS_NEW_NUMBERS_STAY_TITLE
         WhatsNewItem.wavesFill -> Copy.WHATS_NEW_WAVES_FILL_TITLE
         WhatsNewItem.askTheRoom -> Copy.WHATS_NEW_ASK_TITLE
+        WhatsNewItem.scanInvite -> Copy.WHATS_NEW_SCAN_TITLE
+        WhatsNewItem.signingOut -> Copy.WHATS_NEW_SIGNING_OUT_TITLE
     }
 
 internal val WhatsNewItem.body: String
@@ -530,6 +537,8 @@ internal val WhatsNewItem.body: String
         WhatsNewItem.numbersStay -> Copy.WHATS_NEW_NUMBERS_STAY_BODY
         WhatsNewItem.wavesFill -> Copy.WHATS_NEW_WAVES_FILL_BODY
         WhatsNewItem.askTheRoom -> Copy.WHATS_NEW_ASK_BODY
+        WhatsNewItem.scanInvite -> Copy.WHATS_NEW_SCAN_BODY
+        WhatsNewItem.signingOut -> Copy.WHATS_NEW_SIGNING_OUT_BODY
     }
 
 // MARK: - The clock
@@ -593,6 +602,8 @@ internal val WhatsNewItem.timeline: Timeline
         WhatsNewItem.quotedMarks,
         WhatsNewItem.numbersStay,
         WhatsNewItem.askTheRoom,
+        WhatsNewItem.scanInvite,
+        WhatsNewItem.signingOut,
         -> Timeline(LOOP_MS, STILL_AT)
         WhatsNewItem.followingStays -> Timeline(LONG_LOOP_MS, STAYS_STILL_AT)
         WhatsNewItem.nativeSelection -> Timeline(LONG_LOOP_MS, SELECTION_STILL_AT)
@@ -1280,6 +1291,13 @@ private fun Vignette(item: WhatsNewItem, startAfter: Long, frozenAt: Long?, modi
         WhatsNewItem.askTheRoom -> Modifier.drawWithCache {
             val page = layOutTheQuestion(measurer, inks, faces, smallCaps)
             onDrawBehind { drawTheQuestion(page, inks, grain, askTheRoomFrame(clock.longValue.toInt())) }
+        }
+        WhatsNewItem.scanInvite -> Modifier.drawWithCache {
+            val code = drawCode(SCAN_LINK)
+            onDrawBehind { drawTheScan(code, inks, scanInviteFrame(clock.longValue.toInt())) }
+        }
+        WhatsNewItem.signingOut -> Modifier.drawWithCache {
+            onDrawBehind { drawTheLeaving(inks, grain, signingOutFrame(clock.longValue.toInt())) }
         }
     }
     Box(modifier.then(drawing))
@@ -4225,4 +4243,105 @@ private fun DrawScope.drawTheQuestion(page: TheQuestion, inks: VignetteInks, gra
             )
         }
     }
+}
+
+// MARK: - Scan to join (A84)
+
+private const val SCAN_LINK = "https://readribbon.app"
+private val SCAN_CODE = 92.dp
+private val SCAN_PAPER = 8.dp
+private val SCAN_ARM = 20.dp
+
+/** The code, and a camera's corners closing on it ([found]). */
+internal data class ScanFrame(val found: Float)
+
+internal fun scanInviteFrame(t: Int): ScanFrame =
+    ScanFrame(found = beat(t, at = 1000, ms = 480) * (1f - beat(t, at = 3660, ms = 400)))
+
+private fun DrawScope.drawTheScan(code: ImageBitmap, inks: VignetteInks, frame: ScanFrame) {
+    val side = SCAN_CODE.toPx()
+    val left = (size.width - side) / 2f
+    val top = (size.height - side) / 2f
+    drawRoundRect(CodePaper, Offset(left, top), Size(side, side), CornerRadius(12.dp.toPx()))
+    val pad = SCAN_PAPER.toPx()
+    drawImage(
+        image = code,
+        dstOffset = IntOffset((left + pad).roundToInt(), (top + pad).roundToInt()),
+        dstSize = IntSize((side - pad * 2).roundToInt(), (side - pad * 2).roundToInt()),
+        filterQuality = FilterQuality.None,
+    )
+    if (frame.found <= 0f) return
+    val out = lerp(20.dp.toPx(), 11.dp.toPx(), frame.found)
+    val arm = SCAN_ARM.toPx()
+    val corners = Path()
+    for ((right, bottom) in listOf(false to false, true to false, false to true, true to true)) {
+        val x = if (right) left + side + out else left - out
+        val y = if (bottom) top + side + out else top - out
+        corners.moveTo(if (right) x - arm else x + arm, y)
+        corners.lineTo(x, y)
+        corners.lineTo(x, if (bottom) y - arm else y + arm)
+    }
+    drawPath(corners, inks.accent, alpha = frame.found, style = Stroke(3.dp.toPx()))
+}
+
+// MARK: - Signed out is out (A83)
+
+private val LEAVING_WIDTH = 220.dp
+private val LEAVING_HEIGHT = 120.dp
+/** The lines on the page before, as long as each was; the second is yours. */
+private val LEAVING_LINES = listOf(150.dp, 128.dp, 142.dp, 96.dp)
+
+/** A page with your ribbon and your lines on it; then they go ([gone]), and it is the way in again. */
+internal data class LeavingFrame(val gone: Float)
+
+internal fun signingOutFrame(t: Int): LeavingFrame =
+    LeavingFrame(gone = beat(t, at = 1000, ms = 480) * (1f - beat(t, at = 3660, ms = 400)))
+
+private fun DrawScope.drawTheLeaving(inks: VignetteInks, grain: Brush, frame: LeavingFrame) {
+    val width = LEAVING_WIDTH.toPx()
+    val height = LEAVING_HEIGHT.toPx()
+    val left = (size.width - width) / 2f
+    val top = (size.height - height) / 2f
+    val page = rounded(Rect(left, top, left + width, top + height), RibbonShape.card.toPx())
+    sheet(page, inks.raised, grain, if (inks.sheetsNeedEdges) inks.rule else null, SHEET_EDGE.toPx())
+    val thick = 5.dp.toPx()
+    val step = 15.dp.toPx()
+    val first = top + (height - step * (LEAVING_LINES.size - 1) - thick) / 2f
+    LEAVING_LINES.forEachIndexed { i, long ->
+        val ink = if (i == 1) Ink.indigo.color else inks.text.copy(alpha = 0.3f)
+        drawRoundRect(
+            ink,
+            topLeft = Offset(left + 20.dp.toPx(), first + i * step),
+            size = Size(long.toPx(), thick),
+            cornerRadius = CornerRadius(thick / 2f),
+            alpha = 1f - frame.gone,
+        )
+    }
+    // The ribbon goes up out of the page, and the page's edge takes it.
+    val wide = 20.dp.toPx()
+    val long = 68.dp.toPx()
+    val x = left + width - 22.dp.toPx() - wide
+    val y = top - frame.gone * (long + 2.dp.toPx())
+    val ribbon = Path().apply {
+        moveTo(x, y)
+        lineTo(x + wide, y)
+        lineTo(x + wide, y + long)
+        lineTo(x + wide / 2f, y + long - wide * 0.5f)
+        lineTo(x, y + long)
+        close()
+    }
+    clipPath(page) { drawPath(ribbon, Ink.indigo.color) }
+    if (frame.gone <= 0f) return
+    val middle = Offset(size.width / 2f, size.height / 2f)
+    drawCircle(inks.accent, radius = lerp(14.dp.toPx(), 24.dp.toPx(), frame.gone), center = middle, alpha = frame.gone)
+    val reach = 7.dp.toPx()
+    val head = 5.5.dp.toPx()
+    val arrow = Path().apply {
+        moveTo(middle.x - reach, middle.y)
+        lineTo(middle.x + reach, middle.y)
+        moveTo(middle.x + reach - head, middle.y - head)
+        lineTo(middle.x + reach, middle.y)
+        lineTo(middle.x + reach - head, middle.y + head)
+    }
+    drawPath(arrow, inks.onAccent, alpha = frame.gone, style = Stroke(2.dp.toPx()))
 }

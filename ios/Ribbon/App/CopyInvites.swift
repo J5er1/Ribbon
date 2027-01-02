@@ -16,6 +16,9 @@ extension Copy {
             ? "Whoever opens it asks to join, and you let them in."
             : "Whoever opens it asks to join, and one of you lets them in."
     }
+    /// Beside the code, under the button that sends the link (A84).
+    static let scanTheInvite = "Together now? They can point their camera at this."
+    static let inviteCodeLabel = "Invite code, for a camera"
     static let getANewLink = "Get a new link"
     static let oldLinkIsDead = "Done. The old link doesn't work any more."
     static let linkNotReady = "The link isn't ready yet. Check your connection and try again."

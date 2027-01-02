@@ -19,10 +19,12 @@ struct PortraitView: View {
                     .resizable()
                     .scaledToFill()
             } else {
-                Circle().fill(Palette.raised)
+                // Their ink, whole, with the letter in it, as their ribbon
+                // is (I49). Nobody's ink yet is the plain raised disc.
+                Circle().fill(ink?.color ?? Palette.raised)
                 Text(person?.monogram ?? "·")
-                    .font(RibbonType.uiMedium(size * 0.42))
-                    .foregroundStyle((ink?.color ?? Palette.muted))
+                    .font(RibbonType.uiMedium(size * 0.46))
+                    .foregroundStyle(ink == nil ? Palette.muted : BookCloth.ink)
             }
         }
         .frame(width: size, height: size)

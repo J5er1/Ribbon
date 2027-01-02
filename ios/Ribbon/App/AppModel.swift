@@ -39,6 +39,8 @@ struct HeardReading {
     var translation: TranslationID? = nil
     var word: Int? = nil
     var wordsSource: String? = nil
+    /// Whose hand their page is in (A82). Nil from a build that doesn't say.
+    var lead: PageLead? = nil
 }
 
 @MainActor
@@ -76,6 +78,9 @@ final class AppModel {
     var readingQuietly = false
     /// The person being followed, if any.
     var followingPersonID: UUID?
+    /// Somebody to follow into a book about to open over this one: the page
+    /// opening takes it, and the one going lets its own follow go (A81).
+    var followingInto: UUID?
     /// Where each person present last said their reading line was (§4.2)
     /// — read by the follow's own loop, never by a view, so a report
     /// arriving redraws nothing.
@@ -110,6 +115,24 @@ final class AppModel {
         pretending = true
     }
     private var pretending = false
+
+    /// Maya scrolls from the page you are on into the next chapter, as her
+    /// phone would say it, and this page goes with her or it doesn't.
+    func pretendTheyScroll() async {
+        guard let them = presentPeople.first else { return }
+        followingPersonID = them.id
+        try? await Task.sleep(for: .seconds(0.5))
+        let places = [(2, 5), (2, 8), (2, 11), (2, 14), (2, 17), (2, 20), (2, 23), (3, 2), (3, 5), (3, 9)]
+        for (index, place) in places.enumerated() {
+            heardReading(
+                them.id, source: "sample", book: "RUT",
+                report: ReadingReport(
+                    at: ReadingPoint(chapter: place.0, verse: place.1), settled: index == places.count - 1,
+                    received: Date()),
+                translation: nil, word: nil, wordsSource: nil, lead: PageLead(turn: 2, by: them.id))
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+    }
 #endif
 
     init(state: AppState, store: LocalStore, presence: PresenceService) {
@@ -144,6 +167,10 @@ final class AppModel {
         }
         let model = AppModel(state: state, store: store, presence: presence)
         model.remote = remote
+        // A phone signed in before the account was written down (A83).
+        model.state.accountID = PhoneHolder.account(
+            recorded: state.accountID, signedInAs: remote?.userID,
+            me: state.me?.id, hasSynced: state.notifiedThrough != nil)
         if forBackgroundPull {
             // What the merge may post depends on this; stale, it posts
             // nothing and the watermark moves past the rows anyway.
@@ -206,16 +233,31 @@ final class AppModel {
                     self.listeningHeard[personID] = place.map { (at: $0, said: Date()) }
                 case .turns(let personID, let turns):
                     self.turnsHeard[personID] = turns.map { (turns: $0, said: Date()) }
-                case .reading(let personID, let source, let book, let report, let translation, let word, let wordsSource):
+                case .reading(let personID, let source, let book, let report, let translation, let word, let wordsSource, let lead):
                     self.heardReading(
                         personID, source: source, book: book, report: report,
-                        translation: translation, word: word, wordsSource: wordsSource)
+                        translation: translation, word: word, wordsSource: wordsSource, lead: lead)
                 }
             }
         }
     }
 
     // MARK: - Where the people you might follow are reading (§4.2)
+
+    /// The room's reading of the book somebody has open. A room can have
+    /// many books open at once, and theirs is not always the one you last
+    /// read. Nil when their phone says no place, or this one hasn't heard
+    /// of the book yet.
+    func reading(with person: PresentPerson, in room: Room) -> Reading? {
+        guard let there = person.position else { return nil }
+        return openReadings(in: room).first { $0.bookID == there.bookID }
+    }
+
+    /// They follow you: your scroll is already theirs.
+    func isWithMe(_ person: PresentPerson) -> Bool {
+        guard let me = me?.id else { return false }
+        return person.followingPersonID == me
+    }
 
     /// What this phone last heard about where someone is reading.
     func heard(from personID: UUID) -> HeardReading? {
@@ -235,7 +277,7 @@ final class AppModel {
     /// page back from chapter 6 every twenty seconds.
     private func heardReading(
         _ personID: UUID, source: String, book: String, report: ReadingReport,
-        translation: TranslationID?, word: Int?, wordsSource: String?
+        translation: TranslationID?, word: Int?, wordsSource: String?, lead: PageLead?
     ) {
         speaksReading.insert(personID)
         let current = readingHeard[personID]
@@ -249,7 +291,7 @@ final class AppModel {
         }
         readingHeard[personID] = HeardReading(
             book: book, source: source, report: report, fromPresence: false, lastSaid: lastSaid,
-            translation: translation, word: word, wordsSource: wordsSource)
+            translation: translation, word: word, wordsSource: wordsSource, lead: lead)
     }
 
     /// The roster arrived. Whoever has left takes what was heard about
@@ -2593,6 +2635,7 @@ final class AppModel {
     func verifySignInCode(email: String, code: String) async throws {
         guard let remote else { throw SupabaseError.notSignedIn }
         let uid = try await remote.verify(email: email, code: code)
+        await makeWay(for: uid)
         if state.me == nil {
             // Signing in before this device has a person: a new phone, or a
             // reinstall the Keychain didn't outlive. Carrying your room
@@ -2677,6 +2720,7 @@ final class AppModel {
     func signInWithPasskey() async throws {
         guard let remote, let anchor = keyWindowAnchor() else { throw SupabaseError.notSignedIn }
         let uid = try await remote.signInWithPasskey(anchor: anchor)
+        await makeWay(for: uid)
         if state.me == nil {
             await restorePerson(from: uid)
         }
@@ -2699,6 +2743,7 @@ final class AppModel {
             email: user.email,
             refreshToken: user.refreshToken
         )
+        await makeWay(for: uid)
         if state.me == nil {
             await restorePerson(from: uid)
         }
@@ -2710,10 +2755,77 @@ final class AppModel {
         await registerForPush()
     }
 
-    func signOutRemote() async {
+    /// Sign out (A83): what this phone still owes the account goes up, and
+    /// then the person goes from the phone with the session. It used to drop
+    /// the session alone, so the name and the group stayed on the screen and
+    /// nothing looked signed out.
+    ///
+    /// False when something could not be sent, and nothing was done: the
+    /// caller asks, and calls again with `leavingUnsent`.
+    func signOut(leavingUnsent: Bool = false) async -> Bool {
+        if !leavingUnsent {
+            await refreshFromRemote()
+            if owesTheAccount { return false }
+        }
         await forgetPush()
         await remote?.signOut()
+        clearThisPhone()
+        // Nobody here to be present: the room's line is put down.
+        await openRoomChannel()
+        return true
+    }
+
+    /// Whether anything said here has not reached the account.
+    private var owesTheAccount: Bool {
+        !pendingRoomPushes.isEmpty || !pendingNotePushes.isEmpty || !pendingNoteDeletes.isEmpty
+            || !pendingHighlightDeletes.isEmpty || !state.pendingExchangeDeletes.isEmpty || !unsaid.isEmpty
+            || !state.invitesNotYetPushed.isDisjoint(with: state.invitesHandedOut)
+    }
+
+    /// Before an account is adopted: if this phone holds a different
+    /// account's things, they go first (A83). Without this they were given
+    /// the new account's id and pushed as theirs. A person who has never had
+    /// an account keeps everything, and it becomes the account's.
+    ///
+    /// Who they are is asked for first, so that one person becomes the other
+    /// in a single step: with nobody here for a moment, the four questions
+    /// would come up over whatever they were signing in from.
+    private func makeWay(for uid: UUID) async {
+        if PhoneHolder.makesWay(for: uid, held: state.accountID) {
+            let row = try? await remote?.fetchOwnProfile()
+            clearThisPhone()
+            if let row {
+                state.me = Person(
+                    id: uid, name: row.name, portraitPath: nil,
+                    translation: TranslationID(rawValue: row.translation))
+            }
+        }
+        state.accountID = uid
+        persist()
+    }
+
+    /// The person gone from this phone, and what is the phone's own kept:
+    /// how the page is set, and what it has already shown or asked.
+    private func clearThisPhone() {
+        let recordings = state.notes.compactMap(\.audioPath)
+        Task { [store] in
+            for path in recordings {
+                try? FileManager.default.removeItem(at: await store.audioFileURL(path))
+            }
+        }
+        var clean = AppState()
+        clean.settings = state.settings
+        clean.whatsNewSeen = state.whatsNewSeen
+        clean.hasSeenNewLook = state.hasSeenNewLook
+        clean.hasSeenMarginHint = state.hasSeenMarginHint
+        clean.hasPulledTheFire = state.hasPulledTheFire
+        clean.hasAskedAboutNotifications = state.hasAskedAboutNotifications
+        state = clean
+        portraits = [:]
+        persist()
+        Notifications.forgetReminders()
         RoomWatch.stop()
+        refreshWidget()
     }
 
     // MARK: - The widgets (S24)
@@ -2791,8 +2903,14 @@ final class AppModel {
         sayImReading()
     }
 
+    /// Another book has opened over this one, and speaks for you now.
+    func isUnderAnother(_ reading: Reading) -> Bool {
+        bookOnScreen.map { $0.id != reading.id } ?? false
+    }
+
     func bookDisappeared(_ reading: Reading) {
-        if bookOnScreen?.id == reading.id { bookOnScreen = nil }
+        guard !isUnderAnother(reading) else { return }
+        bookOnScreen = nil
         sayIveLeft()
     }
 
@@ -2934,6 +3052,7 @@ final class AppModel {
     @discardableResult
     func refreshFromRemote() async -> Arrivals {
         guard let remote, remote.isSignedIn else { return .none }
+        let asker = remote.userID
         // Everything this phone still owes the backend goes first, so the
         // pull can't revert it (A36).
         for roomID in Array(pendingRoomPushes) {
@@ -3007,7 +3126,8 @@ final class AppModel {
             serverDoors = there
         }
         let pull = liveRows.pullBegins()
-        guard let graph = try? await remote.pullRooms() else { return .none }
+        // Nor folded in for somebody who signed out while it was coming (A83).
+        guard let graph = try? await remote.pullRooms(), remote.userID == asker else { return .none }
         let landed = merge(graph, pull: pull)
         announce(landed)
         landWhereYouWereLetIn()

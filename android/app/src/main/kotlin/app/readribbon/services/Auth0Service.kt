@@ -51,6 +51,10 @@ object Auth0Service {
             WebAuthProvider.login(account)
                 .withScheme(Auth0Config.SCHEME)
                 .withScope("openid profile email offline_access")
+                // Always asked who they are: the browser remembered, and
+                // signed the same person straight back in after a sign-out
+                // (A83).
+                .withParameters(mapOf("prompt" to "login"))
                 .start(activity, object : Callback<Credentials, AuthenticationException> {
                     override fun onSuccess(result: Credentials) {
                         continuation.resume(result)

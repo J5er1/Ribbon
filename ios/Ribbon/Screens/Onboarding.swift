@@ -89,7 +89,6 @@ struct OnboardingFlow: View {
     /// The name has gone to the model. A second tap while that is under way
     /// must not make a second person.
     @State private var committing = false
-    @State private var invite: Invite?
     @State private var held = false
     @State private var marked: Ink?
     @FocusState private var typing: Bool
@@ -128,7 +127,9 @@ struct OnboardingFlow: View {
         // A tapped invite link is the strongest possible statement of
         // intent: it wins over whatever step was showing (S16).
         .onChange(of: model.pendingInvite, initial: true) { _, pending in
-            if let pending { go(.join(pending.token)) }
+            guard let pending else { return }
+            choosingPlace = false
+            go(.join(pending.token))
         }
         .onChange(of: portraitItem) { _, item in
             Task {
@@ -266,7 +267,6 @@ struct OnboardingFlow: View {
             case .begin: page(top) { begin }.transition(passage)
             case .send:
                 page(top) { send }
-                    .onAppear { if model.remote == nil || model.isSignedIn { mint() } }
                     .transition(passage)
             case .practice: page(top) { practice }.transition(passage)
             case .join(let token):
@@ -556,14 +556,15 @@ struct OnboardingFlow: View {
         let who = company == .one && !trimmed(theirs).isEmpty ? firstName(trimmed(theirs)) : nil
         let book = place.flatMap { Bible.book(id: $0.bookID)?.name } ?? ""
         let message = Copy.inviteMessage(firstName(trimmed(name)), book)
-        let needsAccount = model.remote != nil && !model.isSignedIn
+        let needsAccount = model.remote != nil && (!model.isSignedIn || signingIn)
         return StepPage(
             title: company == .one ? Copy.sendOther(who) : Copy.sendGroup,
             detail: needsAccount ? Copy.inviteNeedsSignIn : nil
         ) {
             VStack(alignment: .leading, spacing: 16) {
                 if needsAccount {
-                    SignInInline(onSignedIn: mint)
+                    SignInInline(onSignedIn: { signingIn = false })
+                        .onAppear { signingIn = true }
                 } else {
                     // What they will get, as they will get it.
                     VStack(alignment: .leading, spacing: 6) {
@@ -586,23 +587,8 @@ struct OnboardingFlow: View {
                             .foregroundStyle(Palette.text.opacity(0.8))
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    if missedLink {
-                        Text(Copy.linkNotReady)
-                            .font(RibbonType.ui(18))
-                            .foregroundStyle(Palette.text.opacity(0.8))
-                            .fixedSize(horizontal: false, vertical: true)
-                        OutlinePlate(title: Copy.tryAgain, action: mint)
-                    }
-                    if let invite, let room = model.currentRoom, model.linkIsReady(room) {
-                        ShareLink(item: invite.url(), message: Text(message)) {
-                            PlateWords(title: Copy.sendTheInvite)
-                        }
-                        .plated()
-                        .simultaneousGesture(TapGesture().onEnded {
-                            // The moment the link leaves the phone (A37).
-                            model.inviteWasHandedOut(invite)
-                            sentIt = true
-                        })
+                    if let room = model.currentRoom {
+                        InviteHandOut(room: room, message: message, sent: $sentIt)
                     }
                 }
                 PlainPlate(title: sentIt ? Copy.next : Copy.doThisLater) { go(.practice) }
@@ -611,19 +597,9 @@ struct OnboardingFlow: View {
     }
 
     @State private var sentIt = false
-    /// The backend has not heard what the link should do (A79).
-    @State private var missedLink = false
-
-    private func mint() {
-        guard let room = model.currentRoom else { return }
-        let live = model.createInvite(for: room)
-        invite = live
-        missedLink = false
-        Task {
-            try? await model.pushInvite(live, for: room)
-            missedLink = !model.linkIsReady(room)
-        }
-    }
+    /// Signing in is not over when there is a session: what this phone holds
+    /// is still becoming the account's.
+    @State private var signingIn = false
 
     // MARK: One thing to try
 

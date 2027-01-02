@@ -109,7 +109,10 @@ public enum Auth0Service {
                 }
             }
             session.presentationContextProvider = contextProvider
-            session.prefersEphemeralWebBrowserSession = false
+            // The browser keeps nothing: remembered, it signed the same
+            // person straight back in after a sign-out, and nobody else
+            // could ever sign in on this phone (A83).
+            session.prefersEphemeralWebBrowserSession = true
             session.start()
         }
 

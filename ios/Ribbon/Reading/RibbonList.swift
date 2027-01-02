@@ -9,7 +9,7 @@ import RibbonCore
 // comes down with it, back to the room: the way in, reversed. Tap it, or
 // hold the ribbon in the room, and what is behind it opens: where everyone
 // is, and every note and highlight the room has left in the book, this
-// chapter's first, each one tied to the ribbon by a knot in its ink.
+// chapter's first, each with a ribbon in its ink (I49).
 
 /// The ribbon on the page.
 struct PageRibbon: View {
@@ -192,10 +192,6 @@ struct RibbonListSheet: View {
     let translation: TranslationID
     var onGo: (VerseAddress) -> Void
 
-    /// The ribbon down the list's side, and where its knots are tied.
-    private static let spine: CGFloat = 30
-    private static let indent: CGFloat = 58
-
     private var book: BibleBook? { Bible.book(id: reading.bookID) }
 
     var body: some View {
@@ -204,28 +200,26 @@ struct RibbonListSheet: View {
         let elsewhere = marks.filter { $0.address.chapter != chapter }
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(book?.chapterHeading(chapter) ?? reading.bookID)
-                        .font(RibbonType.display(28))
-                        .foregroundStyle(Palette.text)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(Copy.ribbonListLede)
-                        .font(RibbonType.ui(16))
-                        .foregroundStyle(Palette.muted)
-                }
-                .padding(.top, 30)
-                .padding(.bottom, 26)
+                Text(book?.chapterHeading(chapter) ?? reading.bookID)
+                    .font(RibbonType.displayMedium(28))
+                    .foregroundStyle(Palette.text)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 36)
+                Text(Copy.ribbonListLede)
+                    .font(RibbonType.ui(18))
+                    .foregroundStyle(PageInk.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
 
                 label(Copy.whereEveryoneIs)
                 people
                 if let ribbon = model.ribbon(in: reading) { ribbonRow(ribbon) }
 
                 label(Copy.inThis(book?.chapterHeading(chapter) ?? ""))
-                    .padding(.top, 30)
                 if here.isEmpty {
                     Text(Copy.nothingLeftInThisChapterYet)
-                        .font(RibbonType.ui(16))
-                        .foregroundStyle(Palette.muted)
+                        .font(RibbonType.ui(18))
+                        .foregroundStyle(PageInk.muted)
                         .padding(.vertical, 10)
                 } else {
                     ForEach(here) { markRow($0) }
@@ -233,21 +227,11 @@ struct RibbonListSheet: View {
 
                 if !elsewhere.isEmpty {
                     label(Copy.elsewhereIn(book?.name ?? ""))
-                        .padding(.top, 30)
                     ForEach(elsewhere) { markRow($0) }
                 }
             }
-            .padding(.leading, Self.indent)
-            .padding(.trailing, 24)
+            .padding(.horizontal, PageInk.margin)
             .padding(.bottom, 48)
-            // The ribbon the list hangs from, down its whole length.
-            .background(alignment: .topLeading) {
-                GeometryReader { proxy in
-                    SatinRibbon()
-                        .frame(width: 10, height: proxy.size.height)
-                        .offset(x: Self.spine - 5)
-                }
-            }
             .readableColumn()
         }
         .scrollIndicators(.hidden)
@@ -258,9 +242,9 @@ struct RibbonListSheet: View {
     }
 
     private func label(_ text: String) -> some View {
-        QuietLine(text)
-            .padding(.bottom, 6)
-            .accessibilityAddTraits(.isHeader)
+        SectionLabel(text)
+            .padding(.top, 32)
+            .padding(.bottom, 4)
     }
 
     // MARK: Where everyone is
@@ -278,28 +262,17 @@ struct RibbonListSheet: View {
             Button {
                 if let place { onGo(place) }
             } label: {
-                HStack(spacing: 12) {
-                    PortraitView(person: person, ink: membership.ink, size: 30, image: model.portrait(id))
-                        .background(
-                            Circle()
-                                .stroke(Palette.chartreuse, lineWidth: 1.5)
-                                .padding(-3)
-                                .opacity(live != nil && live?.isIdle == false ? 1 : 0))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(mine ? Copy.you : person.map { firstName($0.name) } ?? "")
-                            .font(RibbonType.ui(16))
-                            .foregroundStyle(Palette.text)
-                        QuietLine(placeLine(place, reading: live.map { !$0.isIdle } ?? false))
-                    }
-                    Spacer(minLength: 8)
-                    if place != nil { chevron }
+                PageRow(
+                    mine ? Copy.you : person.map { firstName($0.name) } ?? "",
+                    detail: placeLine(place, reading: live.map { !$0.isIdle } ?? false),
+                    leads: place != nil
+                ) {
+                    PortraitView(person: person, ink: model.ribbonInk(of: id, in: room), size: 48, image: model.portrait(id))
+                        .accessibilityHidden(true)
                 }
-                .frame(minHeight: 52)
-                .contentShape(Rectangle())
             }
             .buttonStyle(.pressable)
             .disabled(place == nil)
-            .overlay(alignment: .leading) { knot(membership.ink?.color ?? Palette.muted) }
         }
     }
 
@@ -308,24 +281,14 @@ struct RibbonListSheet: View {
         let by = mine ? nil : model.person(ribbon.personID).map { firstName($0.name) }
         let address = VerseAddress(bookID: reading.bookID, chapter: ribbon.chapter, verse: ribbon.verse)
         return Button { onGo(address) } label: {
-            HStack(spacing: 12) {
-                SatinRibbon()
-                    .frame(width: 8, height: 22)
-                    .frame(width: 30)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Copy.theRibbon)
-                        .font(RibbonType.ui(16))
-                        .foregroundStyle(Palette.text)
-                    QuietLine("\(reference(address)) · \(Copy.whereItWasLeft(by: by))")
-                }
-                Spacer(minLength: 8)
-                chevron
+            PageRow(Copy.theRibbon, detail: "\(reference(address)), \(Copy.whereItWasLeft(by: by))") {
+                LogoRibbon()
+                    .fill(model.ribbonInk(of: ribbon.personID, in: room).color)
+                    .frame(width: 16, height: 40)
+                    .frame(width: 48)
             }
-            .frame(minHeight: 52)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.pressable)
-        .overlay(alignment: .leading) { knot(Palette.chartreuse) }
     }
 
     private func position(of personID: UUID) -> VerseAddress? {
@@ -336,7 +299,7 @@ struct RibbonListSheet: View {
 
     private func placeLine(_ place: VerseAddress?, reading now: Bool) -> String {
         guard let place else { return Copy.notStartedYet }
-        return now ? "\(Copy.readingNow) · \(reference(place))" : reference(place)
+        return now ? "\(Copy.readingNow), \(reference(place))" : reference(place)
     }
 
     private func reference(_ address: VerseAddress) -> String {
@@ -364,10 +327,6 @@ struct RibbonListSheet: View {
         return (notes + highlights).sorted { $0.address < $1.address }
     }
 
-    private func ink(of personID: UUID, or fallback: Ink? = nil) -> Color {
-        (model.membership(of: personID, in: room.id)?.ink ?? fallback)?.color ?? Palette.muted
-    }
-
     private func name(of personID: UUID) -> String {
         personID == model.me?.id ? Copy.you : model.person(personID).map { firstName($0.name) } ?? ""
     }
@@ -378,87 +337,53 @@ struct RibbonListSheet: View {
         switch mark.kind {
         case .note(let note):
             let me = model.me?.id
-            let mine = note.authorID == me
             // A note left for you and not yet found keeps its words for the
             // verse to give you (§6.3): the list says it is there, and no
             // more.
-            let found = mine || note.foundBy.contains(me ?? UUID())
+            let found = note.authorID == me || note.foundBy.contains(me ?? UUID())
             let words = note.kind == .written ? note.body : note.transcript
-            Button { onGo(mark.address) } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    QuietLine(verse, color: Palette.chartreuse.opacity(0.85))
-                        .frame(width: 40, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(Copy.noteBy(name(of: note.authorID), voice: note.kind == .voice))
-                            .font(RibbonType.ui(16))
-                            .foregroundStyle(Palette.text)
-                        if found, let words, !words.isEmpty {
-                            Text(words)
-                                .font(RibbonType.scriptureItalic(15))
-                                .foregroundStyle(Palette.muted)
-                                .lineLimit(2)
-                        } else if !found {
-                            QuietLine(Copy.waitingAtTheVerse, color: ink(of: note.authorID))
-                        }
-                    }
-                    Spacer(minLength: 8)
-                    chevron
-                }
-                .padding(.vertical, 10)
-                .frame(minHeight: 52)
-                .contentShape(Rectangle())
+            let by = Copy.noteBy(name(of: note.authorID), voice: note.kind == .voice)
+            row(mark, ink: model.ribbonInk(of: note.authorID, in: room), detail: "\(verse). \(by)") {
+                Text(found ? words.flatMap { $0.isEmpty ? nil : $0 } ?? Copy.voiceNote : Copy.waitsAtTheVerse)
+                    .font(RibbonType.ui(18))
             }
-            .buttonStyle(.pressable)
-            .overlay(alignment: .leading) { knot(ink(of: note.authorID)) }
         case .highlight(let highlight):
-            let words = model.scripture.verseText(mark.address, translation: translation)
-            let color = highlight.ink.color
-            Button { onGo(mark.address) } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    QuietLine(verse, color: Palette.chartreuse.opacity(0.85))
-                        .frame(width: 40, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 3) {
-                        if let words {
-                            Text(words)
-                                .font(RibbonType.scripture(15))
-                                .foregroundStyle(Palette.text.opacity(0.9))
-                                .lineLimit(2)
-                                .padding(.horizontal, 4)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 3)
-                                        .fill(color.opacity(0.18)))
-                                .padding(.horizontal, -4)
-                        }
-                        QuietLine(Copy.highlightedBy(name(of: highlight.authorID)))
-                    }
-                    Spacer(minLength: 8)
-                    chevron
+            row(mark, ink: highlight.ink, detail: "\(verse). \(Copy.highlightedBy(name(of: highlight.authorID)))") {
+                if let words = model.scripture.verseText(mark.address, translation: translation) {
+                    Text(words).font(RibbonType.scripture(18)).lineSpacing(4)
                 }
-                .padding(.vertical, 10)
-                .frame(minHeight: 52)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.pressable)
-            .overlay(alignment: .leading) { knot(color) }
         }
     }
 
-    // MARK: The ribbon's knots
-
-    /// Each row tied to the ribbon: a bead in its ink, on the ribbon.
-    private func knot(_ color: Color) -> some View {
-        Circle()
-            .fill(color)
-            .overlay(Circle().stroke(Color.black.opacity(0.55), lineWidth: 1.5))
-            .frame(width: 9, height: 9)
-            .offset(x: Self.spine - Self.indent - 4.5)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-    private var chevron: some View {
-        Image(systemName: "chevron.right")
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(Palette.muted.opacity(0.7))
+    /// One thing left, drawn as Saved draws it (I49): a ribbon in its ink,
+    /// the words, and where they are and whose.
+    private func row(_ mark: Mark, ink: Ink, detail: String, @ViewBuilder words: () -> some View) -> some View {
+        Button { onGo(mark.address) } label: {
+            HStack(alignment: .top, spacing: 16) {
+                LogoRibbon()
+                    .fill(ink.color)
+                    .frame(width: 12, height: 40)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    words()
+                        .foregroundStyle(Palette.text)
+                        .lineLimit(3)
+                    Text(detail)
+                        .font(RibbonType.ui(16))
+                        .foregroundStyle(PageInk.muted)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Chevron().frame(height: 40)
+            }
+            .padding(.vertical, 18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .bottom) { HairlineRule() }
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(.pressable)
     }
 }

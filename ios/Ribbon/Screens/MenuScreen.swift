@@ -586,7 +586,13 @@ struct AccountSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Where a question is asked: over the whole screen, so the screen's.
+    @Binding var asking: ConfirmState?
+    /// The account has gone, and the person with it (A83).
+    var onSignedOut: () -> Void = {}
+
     @State private var signingIn = false
+    @State private var signingOut = false
     @State private var passkeyLine: String?
 
     var body: some View {
@@ -608,10 +614,8 @@ struct AccountSection: View {
                         if model.canAddAPasskey {
                             SettingRow(Copy.addAPasskey, chevron: false) { addPasskey() }
                         }
-                        SettingRow(Copy.signOut, chevron: false) {
-                            signingIn = false
-                            Task { await model.signOutRemote() }
-                        }
+                        SettingRow(signingOut ? Copy.signingOut : Copy.signOut, chevron: false) { signOut() }
+                            .disabled(signingOut)
                     }
                 } else if signingIn {
                     VStack(alignment: .leading, spacing: 10) {
@@ -633,6 +637,22 @@ struct AccountSection: View {
             }
             .animation(RibbonMotion.arrive(still: reduceMotion), value: model.isSignedIn)
             .animation(RibbonMotion.arrive(still: reduceMotion), value: signingIn)
+        }
+    }
+
+    private func signOut(leavingUnsent: Bool = false) {
+        guard !signingOut else { return }
+        signingIn = false
+        signingOut = true
+        Task {
+            defer { signingOut = false }
+            if await model.signOut(leavingUnsent: leavingUnsent) {
+                onSignedOut()
+            } else {
+                asking = ConfirmState(question: Copy.signOutUnsentQuestion, choices: [
+                    ConfirmChoice(Copy.signOutAnyway, destructive: true) { signOut(leavingUnsent: true) },
+                ])
+            }
         }
     }
 

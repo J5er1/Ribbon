@@ -156,6 +156,12 @@ enum Notifications {
             UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 
+    /// Every reminder still to come: they were one person's evenings, and
+    /// that person has gone from this phone (A83).
+    static func forgetReminders() {
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+    }
+
     static func forget(ids: [String]) {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)

@@ -45,7 +45,8 @@ struct PresenceForm: View {
     /// Someone whose scroll is yours: their portrait tucks against the form.
     private var follower: PresentPerson? {
         guard let me = model.me?.id else { return nil }
-        return people.first { $0.followingPersonID == me }
+        // The one you are with is said at the foot of the page (A82).
+        return people.first { $0.followingPersonID == me && $0.id != model.followingPersonID }
     }
 
     var body: some View {
@@ -202,14 +203,15 @@ struct PresenceForm: View {
         PortraitView(
             person: model.person(person.id),
             ink: model.membership(of: person.id, in: room.id)?.ink,
-            size: 38,
+            size: 36,
             image: model.portrait(person.id))
         .opacity(person.isIdle ? 0.6 : 1)
         .overlay {
             if model.followingPersonID == person.id,
                let ink = model.membership(of: person.id, in: room.id)?.ink {
                 Circle().strokeBorder(ink.color, lineWidth: 1.6)
-                    .frame(width: 40, height: 40)
+                    // Off the disc, which is the same ink (I49).
+                    .frame(width: 43, height: 43)
             }
         }
     }

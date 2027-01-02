@@ -662,12 +662,12 @@ struct NotificationSettingsScreen: View {
                     PortraitView(
                         person: model.person(membership.personID),
                         ink: membership.ink,
-                        size: 18,
+                        size: 22,
                         image: model.portrait(membership.personID))
                 }
             }
             .accessibilityHidden(true)
-            SectionLabel(model.displayName(of: room), detail: book)
+            SectionLabel(model.spokenName(of: room), detail: book)
         }
         .padding(.horizontal, RibbonShape.textInset)
     }

@@ -41,6 +41,10 @@ struct PendingNoteDelete: Codable, Hashable {
 /// The whole of what the app remembers.
 struct AppState: Codable {
     var me: Person?
+    /// The account this phone's things belong to, once there has been one
+    /// (A83). Somebody else signing in starts clean; they are never handed
+    /// what the last person left here.
+    var accountID: UUID?
     var people: [UUID: Person] = [:]
     var rooms: [Room] = []
     var memberships: [Membership] = []
@@ -148,6 +152,7 @@ struct AppState: Codable {
     var asksTold: Set<String> = []
 
     enum CodingKeys: String, CodingKey {
+        case accountID
         case me, people, rooms, memberships, readings, notes, highlights, quietDays, positions, ribbons, cards, invites, currentRoomID, settings, hasSeenMarginHint, hasPulledTheFire, hasAskedAboutNotifications, portraitETags, notifiedThrough, invitesNotYetPushed, invitesHandedOut
         case pendingRoomPushes, pendingNoteDeletes, pendingNotePushes, pendingHighlightDeletes, unsaid
         case pendingReadingDeletes
@@ -163,6 +168,7 @@ struct AppState: Codable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         me = try container.decodeIfPresent(Person.self, forKey: .me)
+        accountID = try container.decodeIfPresent(UUID.self, forKey: .accountID)
         people = try container.decodeIfPresent([UUID: Person].self, forKey: .people) ?? [:]
         rooms = try container.decodeIfPresent([Room].self, forKey: .rooms) ?? []
         memberships = try container.decodeIfPresent([Membership].self, forKey: .memberships) ?? []

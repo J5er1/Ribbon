@@ -2,10 +2,6 @@
 
 package app.readribbon.screens
 
-import android.content.Intent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,9 +13,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -33,14 +30,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.readribbon.app.AppModel
@@ -75,10 +68,6 @@ private val LineMargin = 40.dp
 /** `.padding(.horizontal, 24)` around the inline sign-in thread. */
 private val SignInMargin = 24.dp
 
-/** The invite capsule's own `.padding(.horizontal, 28)` / `.vertical, 13`. */
-private val CapsuleH = 28.dp
-private val CapsuleV = 13.dp
-
 /**
  * Nothing is a target below a finger's width (deviation 12). The capsule is
  * already taller than this at any text size; the floor is here so it cannot
@@ -87,14 +76,12 @@ private val CapsuleV = 13.dp
 private val TouchTarget = 44.dp
 
 /**
- * Swift asks for `.presentationDetents([.medium])` at both call sites — the
- * invite sheet is always half a screen with its one sentence centred in it.
- * A Material sheet has no medium detent: it takes the height of what is put
- * in it. So the height is asked for directly, as a fraction of the sheet's
- * own maximum, and the content centres inside that. Same picture, arrived at
- * from the other end.
+ * How much of the screen the sheet takes: room for the sentence, the button
+ * and the code (A84), as Swift's `.fraction(0.72)` is. A Material sheet takes
+ * the height of what is put in it, so the height is asked for directly and
+ * the content centres inside it.
  */
-private const val MediumDetent = 0.5f
+private const val SheetShare = 0.72f
 
 /** `.padding(24)`, then `.padding(.top, 20)` / `.padding(.bottom, 12)`. */
 private val FormPadding = 24.dp
@@ -148,7 +135,7 @@ fun InviteSheet(
         InviteContent(
             room = room,
             model = model,
-            modifier = Modifier.fillMaxHeight(MediumDetent),
+            modifier = Modifier.fillMaxHeight(SheetShare),
         )
     }
 }
@@ -168,6 +155,11 @@ fun InviteContent(
 ) {
     var invite: Invite? by remember(room.id) { mutableStateOf<Invite?>(null) }
     val full = model.isFull(room)
+    // Signing in is not over when there is a session: what this phone holds
+    // is still becoming the account's, and the thread doing it must stay up.
+    var signingIn by remember { mutableStateOf(false) }
+    val needsAccount = model.remote != null && (!model.isSignedIn || signingIn)
+    LaunchedEffect(needsAccount) { if (needsAccount) signingIn = true }
 
     // Three-button navigation eats the bottom of the sheet, so its inset is
     // added under the content rather than clipped off it.
@@ -178,7 +170,10 @@ fun InviteContent(
     // portrait off disk and uploading the JPEG a second time — on every
     // appearance of the sheet, and swallowed its own failure more quietly
     // than the first one did.
-    LaunchedEffect(room.id, full) {
+    //
+    // Again once there is an account: minting reuses the live invite, and
+    // registers it now that the backend knows who is asking.
+    LaunchedEffect(room.id, full, needsAccount) {
         if (!full) invite = model.createInvite(room)
     }
 
@@ -194,6 +189,7 @@ fun InviteContent(
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(bottom = bottomBar),
             // Swift centres the whole stack between two Spacers.
             verticalArrangement = Arrangement.spacedBy(Gap, Alignment.CenterVertically),
@@ -206,7 +202,7 @@ fun InviteContent(
                     color = Palette.text,
                     textAlign = TextAlign.Center,
                 )
-            } else if (model.remote != null && !model.isSignedIn) {
+            } else if (needsAccount) {
                 // The link resolves through the backend, and the backend
                 // needs your account — so the account happens here, at the
                 // moment it's genuinely needed, never as a wall at launch
@@ -220,11 +216,7 @@ fun InviteContent(
                 )
                 SignInInline(
                     model = model,
-                    onSignedIn = {
-                        // Re-minting reuses the live invite and registers it
-                        // now that the backend knows who's asking.
-                        invite = model.createInvite(room)
-                    },
+                    onSignedIn = { signingIn = false },
                     modifier = Modifier.padding(horizontal = SignInMargin),
                 )
             } else {
@@ -237,49 +229,15 @@ fun InviteContent(
                 )
 
                 invite?.let { live ->
-                    SendTheInvite(
+                    InviteHandOut(
                         invite = live,
                         onHandedOut = { model.inviteWasHandedOut(live) },
+                        modifier = Modifier.padding(horizontal = SignInMargin),
                     )
                 }
             }
         }
     }
-}
-
-/**
- * The one control on the sheet: a chartreuse capsule that hands the link to
- * whatever the person already uses to talk to the person they're inviting.
- *
- * SwiftUI's `ShareLink`, said in Android's terms: one plain-text intent
- * through the system chooser. The link is the whole item, exactly as it is
- * there — no subject, no preview title, nothing about the room.
- */
-@Composable
-private fun SendTheInvite(invite: Invite, onHandedOut: () -> Unit) {
-    val context = LocalContext.current
-    Text(
-        text = Copy.SEND_THE_INVITE,
-        style = RibbonType.ui(17f, FontWeight.Medium),
-        color = Palette.ground,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .clip(RoundedCornerShape(percent = 50))
-            .background(Palette.chartreuse)
-            .clickable(role = Role.Button) {
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, invite.url())
-                }
-                context.startActivity(Intent.createChooser(send, null))
-                // The link is out now — which is a different thing from
-                // having been minted, and the only thing S15's pending state
-                // on the room is about.
-                onHandedOut()
-            }
-            .sizeIn(minWidth = TouchTarget, minHeight = TouchTarget)
-            .padding(horizontal = CapsuleH, vertical = CapsuleV),
-    )
 }
 
 // MARK: S15's naming half — used when starting an additional room from S14.

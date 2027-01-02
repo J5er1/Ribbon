@@ -5472,6 +5472,59 @@ A80. **Taking turns reading aloud, split four ways (2026-12-new-look; the
         take turns. Alone, it listens.
       - **Swift alone**, with the rest of A77: `Turns.swift` joins its list.
 
+A81. **Following each other, where it could not work (the iPhone alone).**
+      The owner, with two phones on 0.7.0: *"we cant read together well"*,
+      *"like following"*. Read from the code, not yet seen on two phones:
+      - **Home's "Read with" opened your book, not theirs.** A room can have
+        many books open; the follow then waited for them to come to yours.
+        It opens theirs, and the line over it says which. A portrait tapped
+        on the page does the same.
+      - **Each following the other, neither page could lead.** Home follows
+        whoever is reading, so coming back to somebody already with you made
+        two followers, and the first scroll of either was pulled back by the
+        rubber band. Home no longer follows somebody who is with you, and
+        when it does happen the first to scroll leads, with no band (amends
+        §4.2).
+      - **A book opened over another took you out of the room.** The page
+        going withdrew you after the one coming had announced you, and ended
+        the server's word that you are reading. Only the last page says it.
+      What was left was how following feels: the page moved in steps on a
+      guess, so a short scroll moved nothing and a still reader's follower
+      moved alone. The owner chose what it should be instead: A82.
+
+A82. **One shared page (the iPhone alone).** Asked how two pages should move
+      when they read together, the owner chose, of what was put to them, *"One
+      shared page"*: *"Either of you scrolls and both pages move right away to
+      the same verse. The screen says you're together, with one tap to read on
+      your own."* It replaces, on the iPhone, §4.2's follower and leader and
+      everything A58–A64 built to guess where a reader had got to.
+      - **Whoever scrolls last has the page.** Each taking of it is a turn, a
+        number one past the latest heard, and the higher turn wins on both
+        phones; two taken at once are settled by whose they are. The rule is
+        `SharedPage`, in the core, with its tests.
+      - **It moves with the scroll, not after it.** A page being scrolled says
+        its line four times a second while somebody is with it, instead of
+        once, and says it again at rest. Nothing is guessed, so a page nobody
+        moves is still. Under reduce motion and VoiceOver it goes once the
+        other has stopped.
+      - **Coming to somebody brings them too.** Tapping a portrait, or "Read
+        with" on Home, puts both on one page, both ways. A81's Home, which
+        would not follow somebody already with you, follows them again. Not
+        while they read aloud, take turns or read quietly.
+      - **Scrolling never ends it.** The rubber band is gone. A bar at the
+        foot says who you are with; "Read on my own" ends it on both phones,
+        and so do reading aloud, taking turns and opening your own place.
+        Choosing a chapter, the ribbon or Go on takes you both.
+      - **What stayed.** Being carried still feeds no fire (§4.2); the place
+        you are carried to is now kept as yours. "Back to where you were"
+        is still offered for two minutes.
+      - **The wire.** `reading` carries two more keys, `turn` and `by`. A
+        phone that does not know them reads the rest as before, and Android
+        follows as it did.
+      - **Swift alone**, as A77 and A80 are. In a group of three or more each
+        person is with one other, and a third who joins is not joined back by
+        somebody already with another.
+
 ## iOS (phase four): the second pass
 
 Android took a design pass of its own (A18–A51) and the two platforms
@@ -7180,6 +7233,62 @@ I48. **The new look, "the open book" (2026-12-new-look).** The owner:
       - The iPhone says *group* where it said *room*, since a room could be
         a couple, a small group or a youth group. What's new's history keeps
         its words, and the code keeps `Room`. Android still says room.
+
+I49. **The screens the new look had not reached.** The owner: *"Can we polish
+      up the in app ribbon screens"*. Every sample screen was photographed
+      and the ones still drawn the old way were brought to I48.
+      - A person's page has the open book's colour at its head and their
+        ribbon hanging in it, where it had a dark disc and a dot. What they
+        left is drawn as Saved draws it.
+      - Telling somebody you are thinking of them is on their page. Together
+        has it only with one other person, so in a group of three or more
+        it could not be sent from there at all.
+      - "Where everyone is" lost its satin ribbon and the knots on it
+        (amends I47): people are rows, and marks are drawn as in Saved.
+      - A letter standing in for a face is on a disc of the person's whole
+        ink, as in taking turns, where it was their ink on a dark disc.
+      - Every sheet is on the ground with a handle; four were on the raised
+        colour without one.
+      - On Together, up to three ribbons hang in the middle, clear of the
+        clock. More than three still pass under it.
+      - "I'm thirteen or older" is drawn as a button. It looked like a label.
+      - What you're told calls a group what the rest of the app calls it.
+
+A83. **Sign out signs you out.** The owner: *"The sign-out button didn't
+     actually work, and it automatically signed into my account."* It dropped
+     the session and left the person's name, group and notes on the screen,
+     so nothing looked signed out; and the browser remembered them, so
+     "Continue in a browser" let the same person straight back in.
+     - What the phone still owes the account goes up first, then the person
+       goes from the phone and the way in comes up. How the page is set
+       stays: it is the phone's. Anything that could not be sent is asked
+       about before it is lost.
+     - The browser asks who you are every time.
+     - Somebody else signing in on a phone that holds another account's things
+       starts clean. They used to be given those things: every note and mark
+       was relabelled with the new account's id and sent up as theirs. A
+       person who has never had an account still keeps what they made.
+     - Joining "as someone else" on Android drops the session alone, because
+       the join is still on screen; the new account clears the phone as it
+       comes in.
+
+A84. **An invite can be scanned, and always asks.** The owner: *"it would be
+     better if the app generated a QR code because doing these links kind of
+     sucks, and they're also really finicky."* And of a link that was opened:
+     *"it just opens ribbon no invite accept or anything."*
+     - The same link is drawn as a code under "Send the invite", in the invite
+       sheet and on the way in. It is dark on light whatever the room wears,
+       and it changes when the link does. Android draws it with ZXing's
+       encoder; there is no scanner in either app, because the phone's own
+       camera is one.
+     - On the iPhone, an invite opened while any sheet was up was lost: only
+       the menu made way for it. Now whatever sheet is up goes first, and the
+       invite follows it.
+     - The button that sends the link could be missing just after signing in.
+       The sign-in was taken off the screen the moment there was a session,
+       before it had finished. It stays until it has, and the link is made
+       after it, on both phones.
+     - What's new tells of this and of A83 together, as "Easier to come in".
 
 ## Licensed translations (decided: API.Bible)
 

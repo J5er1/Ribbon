@@ -168,19 +168,23 @@ private struct SplitRow: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(title)
-                    .font(RibbonType.uiMedium(18))
-                    .foregroundStyle(Palette.text)
-                Text(detail)
-                    .font(RibbonType.ui(16))
-                    .foregroundStyle(PageInk.muted)
-                    .padding(.top, 2)
+                // The words keep clear of the ribbon; the strip under it
+                // goes the whole width.
+                Group {
+                    Text(title)
+                        .font(RibbonType.uiMedium(18))
+                        .foregroundStyle(Palette.text)
+                    Text(detail)
+                        .font(RibbonType.ui(16))
+                        .foregroundStyle(PageInk.muted)
+                        .padding(.top, 2)
+                }
+                .padding(.trailing, 28)
                 TurnStrip(pieces: strip)
                     .opacity(chosen ? 1 : 0.45)
                     .padding(.top, 12)
             }
             .multilineTextAlignment(.leading)
-            .padding(.trailing, 28)
             .padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .topTrailing) { ChoiceRibbon(laid: chosen) }
@@ -259,9 +263,12 @@ private struct PeopleRow: View {
                     .accessibilityAddTraits(on ? [.isSelected] : [])
                 }
             }
+            .padding(.horizontal, PageInk.margin)
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        // Off the edge of the screen, not cut at the margin.
+        .padding(.horizontal, -PageInk.margin)
     }
 }
 
@@ -281,6 +288,47 @@ private struct ReaderDisc: View {
 }
 
 // MARK: - The foot of the page, while it is read
+
+/// Who you share the page with, and the way out of it (A82).
+struct TogetherBar: View {
+    @Environment(AppModel.self) private var model
+    let room: Room
+    let person: UUID
+    /// They have this book open. When they have not, the page waits.
+    var isHere: Bool
+    var onAlone: () -> Void
+
+    var body: some View {
+        let name = model.otherName(person) ?? Copy.someone
+        HStack(spacing: 10) {
+            Circle()
+                .fill(model.ribbonInk(of: person, in: room).color)
+                .frame(width: 12, height: 12)
+                .opacity(isHere ? 1 : 0.4)
+                .accessibilityHidden(true)
+            Text(isHere ? Copy.withThem(name) : Copy.isAway(name))
+                .font(RibbonType.uiMedium(17))
+                .foregroundStyle(isHere ? Palette.text : PageInk.muted)
+                .lineLimit(1)
+                .contentTransition(.opacity)
+            Spacer(minLength: 8)
+            Button(action: onAlone) {
+                Text(Copy.readOnMyOwn)
+                    .font(RibbonType.uiMedium(17))
+                    .foregroundStyle(PageInk.muted)
+                    .fixedSize()
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressable)
+        }
+        .padding(.horizontal, 18)
+        .background(PageInk.field, in: RoundedRectangle(cornerRadius: RibbonShape.group, style: .continuous))
+        .frame(maxWidth: 400)
+        .padding(.horizontal, PageInk.margin)
+        .animation(RibbonMotion.arrive, value: isHere)
+    }
+}
 
 struct TurnsBar: View {
     @Environment(AppModel.self) private var model

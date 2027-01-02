@@ -11,7 +11,7 @@ enum SampleScene: String {
     case home, homeQuiet, homeEmpty, books, booksLower, search, book, saved, savedEmpty, together, togetherAlone, group
     case readingWith, fire, settings, ribbon, reading
     case selecting, hebrew, hebrewWord, openNote, listening, laid
-    case turns, turnsTheirs, turnsSheet, turnsGroup
+    case onePage, turns, turnsTheirs, turnsSheet, turnsGroup
     case markSheet, noteSheet, catchNote, catchMark, catchWord, catchPrayer
     case tonightAsk, tonightInvited, pray, giveWord, words, talk, keepsake
     case welcome, name, who, them, begin, send, practice, passage
@@ -116,7 +116,8 @@ extension AppModel {
         if ![.homeQuiet, .togetherAlone, .send, .practice, .who, .them, .begin].contains(scene) {
             model.pretend(present: [PresentPerson(
                 id: maya.id, name: "Maya", position: VerseAddress(bookID: "RUT", chapter: 2, verse: 12),
-                scrollFraction: 0.4, isIdle: false)])
+                scrollFraction: 0.4, isIdle: false,
+                followingPersonID: scene == .onePage ? me.id : nil)])
         }
         return model
     }
@@ -184,7 +185,7 @@ struct SampleStage: View {
                 NavigationStack {
                     EmberRecordScreen(reading: model.shelf(of: room)[0], onOpenVerse: { _ in }, onReadAgain: { _ in })
                 }
-            case .reading, .selecting, .hebrew, .hebrewWord, .openNote, .listening, .laid, .turns, .turnsTheirs:
+            case .reading, .selecting, .hebrew, .hebrewWord, .openNote, .listening, .laid, .onePage, .turns, .turnsTheirs:
                 RootView().onAppear { model.pendingBook = model.openReading(in: room) }
             case .welcome: OnboardingFlow(sample: .welcome) {}
             case .name: OnboardingFlow(sample: .ribbon) {}

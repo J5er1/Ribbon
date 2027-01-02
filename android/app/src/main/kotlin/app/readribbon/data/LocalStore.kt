@@ -354,6 +354,12 @@ data class AppState(
      * lists above, as a room you have left keeps its books.
      */
     val closedRooms: List<Room> = emptyList(),
+    /**
+     * The account this phone's things belong to, once there has been one
+     * (A83). Somebody else signing in starts clean; they are never handed
+     * what the last person left here.
+     */
+    val accountID: Uuid? = null,
 )
 
 /**

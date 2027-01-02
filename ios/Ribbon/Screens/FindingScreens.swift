@@ -535,8 +535,9 @@ struct BeingFoundScreen: View {
                             set: { model.setFindable($0) }))
                     }
                 } else {
+                    // Something to press, and drawn as one (I49).
                     SettingsGroup(footnote: Copy.thirteenOrOlderQuestion) {
-                        SettingRow(Copy.iAmThirteenOrOlder, chevron: false) { model.sayThirteenOrOlder() }
+                        OutlinePlate(title: Copy.iAmThirteenOrOlder) { model.sayThirteenOrOlder() }
                     }
                 }
 

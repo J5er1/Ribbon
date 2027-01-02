@@ -94,6 +94,7 @@ final class RoomChannel: PresenceService {
         var end: ReadingPoint?
         var settled: Bool
         var carried: Bool
+        var lead: PageLead?
         var translation: TranslationID?
         var word: Int?
         var wordsSource: String?
@@ -298,19 +299,19 @@ final class RoomChannel: PresenceService {
 
     func sendReading(
         book: String, at point: ReadingPoint, end: ReadingPoint?,
-        settled: Bool, carried: Bool,
+        settled: Bool, carried: Bool, lead: PageLead?,
         translation: TranslationID?, word: Int?, wordsSource: String?
     ) async {
         reading = LinePlace(
-            book: book, at: point, end: end, settled: settled, carried: carried,
+            book: book, at: point, end: end, settled: settled, carried: carried, lead: lead,
             translation: translation, word: word, wordsSource: wordsSource)
         keepReadingAlive()
         guard !followers.isEmpty else { return }
         if !settled {
-            // A scroll in flight is sampled once a second at most; its
+            // A scroll in flight is sampled a few times a second; its
             // resting place follows it.
             let now = ContinuousClock.now
-            if let last = lastInFlightSent, now - last < .seconds(1) { return }
+            if let last = lastInFlightSent, now - last < .milliseconds(200) { return }
             lastInFlightSent = now
         }
         sayReading()
@@ -640,7 +641,7 @@ final class RoomChannel: PresenceService {
         else { return }
         broadcast("reading", payload: ReadingWire.payload(
             personID: person.id, source: source, book: reading.book,
-            at: reading.at, end: reading.end, settled: reading.settled, carried: reading.carried,
+            at: reading.at, end: reading.end, settled: reading.settled, carried: reading.carried, lead: reading.lead,
             translation: reading.translation, word: reading.word, wordsSource: reading.wordsSource))
         lastReadingSent = ContinuousClock.now
     }
@@ -862,7 +863,7 @@ final class RoomChannel: PresenceService {
             continuation.yield(.reading(
                 personID: heard.personID, source: heard.source,
                 book: heard.book, report: heard.report,
-                translation: heard.translation, word: heard.word, wordsSource: heard.wordsSource))
+                translation: heard.translation, word: heard.word, wordsSource: heard.wordsSource, lead: heard.lead))
         default:
             break
         }
@@ -952,6 +953,9 @@ final class RoomChannel: PresenceService {
 /// report: `translation` and `words_source` non-empty strings, `word` a
 /// whole number, not negative and not a flag.
 ///
+/// `turn` and `by` say whose hand the page is in (A82). A build that does
+/// not know them reads the rest as it always has.
+///
 /// There is no test target for the app, so the cases Android's
 /// RoomChannelWireTest pins down are held here by construction:
 /// `testReadingCarriesAPointNeverATime` — a carried report with an end has
@@ -973,11 +977,12 @@ enum ReadingWire {
         var translation: TranslationID?
         var word: Int?
         var wordsSource: String?
+        var lead: PageLead?
     }
 
     static func payload(
         personID: UUID, source: String, book: String,
-        at: ReadingPoint, end: ReadingPoint?, settled: Bool, carried: Bool,
+        at: ReadingPoint, end: ReadingPoint?, settled: Bool, carried: Bool, lead: PageLead? = nil,
         translation: TranslationID? = nil, word: Int? = nil, wordsSource: String? = nil
     ) -> [String: Any] {
         var body: [String: Any] = [
@@ -995,6 +1000,10 @@ enum ReadingWire {
             ] as [String: Any]
         }
         if carried { body["carried"] = true }
+        if let lead {
+            body["turn"] = lead.turn
+            body["by"] = lead.by.uuidString.lowercased()
+        }
         if let translation { body["translation"] = translation.rawValue }
         if let word { body["word"] = word }
         if let wordsSource { body["words_source"] = wordsSource }
@@ -1044,10 +1053,14 @@ enum ReadingWire {
         }
         let word = whole(body["word"]).flatMap { $0 >= 0 ? $0 : nil }
         let wordsSource = (body["words_source"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        // Whose hand the page is in (A82): both halves or neither.
+        let lead = whole(body["turn"]).flatMap { turn in
+            (body["by"] as? String).flatMap(UUID.init(uuidString:)).map { PageLead(turn: turn, by: $0) }
+        }
         return Heard(
             personID: id, source: source, book: book,
             report: ReadingReport(at: at, end: end, settled: settled, carried: carried, received: received),
-            translation: translation, word: word, wordsSource: wordsSource)
+            translation: translation, word: word, wordsSource: wordsSource, lead: lead)
     }
 
     /// `chapter` and `verse` whole numbers — not true or false, which
